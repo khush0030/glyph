@@ -95,7 +95,9 @@ export const commands = {
     invoke<CredentialStatus[]>("credential_status"),
 
   // Prompt window (floating popup) — one surface for calendar + join triggers.
-  showPrompt: (payload: PromptPayload) => invoke<void>("show_prompt", { payload }),
+  // Resolves false when the prompt was suppressed (recording / popup up /
+  // dismiss cooldown) so the caller can retry.
+  showPrompt: (payload: PromptPayload) => invoke<boolean>("show_prompt", { payload }),
   promptCurrent: () => invoke<PromptPayload | null>("prompt_current"),
   promptDismiss: () => invoke<void>("prompt_dismiss"),
   // Auto-hide after 60 s — hides without starting the Dismiss cooldown.

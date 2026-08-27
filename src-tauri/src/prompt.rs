@@ -150,13 +150,15 @@ fn position_top_right(app: &AppHandle, win: &WebviewWindow) -> Result<(), String
 /// Subject to the same suppression rules as join detection (spec §2): never
 /// over a recording, over a popup that's already up, or inside the post-Dismiss
 /// cooldown. (`show` itself stays unguarded — it's the shared primitive.)
+/// Returns whether the popup was actually shown, so a suppressed calendar
+/// prompt can be retried on the scheduler's next tick instead of being lost.
 #[tauri::command]
-pub fn show_prompt(app: AppHandle, payload: PromptPayload) -> Result<(), String> {
+pub fn show_prompt(app: AppHandle, payload: PromptPayload) -> Result<bool, String> {
     if crate::detect::suppressed(&app) {
         tracing::info!("calendar prompt suppressed");
-        return Ok(());
+        return Ok(false);
     }
-    show(&app, payload)
+    show(&app, payload).map(|()| true)
 }
 
 /// The popup asks for the current card on mount (covers a show that raced

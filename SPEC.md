@@ -106,7 +106,7 @@ Swift CLI `audiocap`. References: `insidegui/AudioCap`, `AudioTee`.
 ## 10. IPC contract (frontend ↔ Rust)
 **Commands:** `start_recording {source: manual|calendar, eventId?}` → sessionId; `stop_recording` → noteId; `list_notes`; `get_note {id}`; `update_title`; `save_scratch`; `regenerate_notes {id, model}`; `delete_note`; `delete_audio`; `get_settings`/`set_settings`; `check_permissions`/`open_permission_settings`; `calendar_connect`/`calendar_upcoming`.
 **Events:** `transcript://partial`, `transcript://final`, `recording://level`, `recording://status`, `notes://generated`, `meeting://detected {PromptPayload}` (→ prompt window), `meeting://ended` (→ prompt window), `prompt://record {PromptPayload}` (→ main window). Calendar ask-first now shows the same prompt window (via `show_prompt`) rather than a dedicated auto-record event; the earlier `meeting://starting` event is superseded.
-**Prompt window commands:** `show_prompt {payload}`, `prompt_current`, `prompt_dismiss`, `prompt_record {payload}`, `detect_set_enabled {enabled}`.
+**Prompt window commands:** `show_prompt {payload}` → shown?, `prompt_current`, `prompt_dismiss`, `prompt_timeout`, `prompt_record {payload}`, `detect_set_enabled {enabled}`.
 
 ## 11. Data model (SQLite)
 ```sql

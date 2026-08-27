@@ -71,7 +71,7 @@ export default function App() {
     [openMeeting]
   );
   const onAsk = useCallback((ev: CalendarEvent) => {
-    commands
+    return commands
       .showPrompt({
         kind: "starting",
         title: ev.title,
@@ -80,7 +80,10 @@ export default function App() {
         attendees: ev.attendees,
         eventId: ev.id,
       })
-      .catch((e) => console.error("show_prompt failed", e));
+      .catch((e) => {
+        console.error("show_prompt failed", e);
+        return false;
+      });
   }, []);
   useMeetingScheduler(onAuto, onAsk);
 
