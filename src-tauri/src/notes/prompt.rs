@@ -1,0 +1,201 @@
+//! Prompts and the output schema for the note pipeline. Written to work the
+//! same on a large cloud model (Sarvam sarvam-105b) and a mid-size local one
+//! (qwen3 30B via Ollama): plain instructions, one concrete example per rule,
+//! strict JSON out, and the language decision made in code (not left to the
+//! model) so weaker models cannot drift into translating.
+
+use serde_json::{json, Value};
+
+use crate::transcript::script_counts;
+
+/// Which language/script the notes are written in, decided from the
+/// transcript itself so the notes match what was spoken (no translation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotesLanguage {
+    English,
+    /// Hindi-English mix, written in Latin script as spoken.
+    Hinglish,
+    /// Hindi in Devanagari (English terms stay as spoken).
+    Hindi,
+}
+
+impl NotesLanguage {
+    pub fn instruction(self) -> &'static str {
+        match self {
+            NotesLanguage::English => "English, as spoken in the meeting",
+            NotesLanguage::Hinglish => "Hinglish written in Latin script, the same Hindi-English mix the speakers used (e.g. 'Rahul Friday tak quote bhejega'). Do NOT convert it to pure English and do NOT use Devanagari",
+            NotesLanguage::Hindi => "Hindi in Devanagari script, as spoken. Keep English words, names, brands and numbers exactly as the speakers said them. Do NOT translate into English",
+        }
+    }
+}
+
+/// Common romanised-Hindi function words; their density separates Hinglish
+/// written in Latin script from English.
+const HINGLISH_MARKERS: &[&str] = &[
+    "hai", "hain", "nahi", "nahin", "kya", "toh", "to", "haan", "bhi", "kar", "karna", "karo",
+    "karenge", "ke", "ki", "ko", "mein", "se", "ho", "hoga", "tha", "thi", "aur", "yeh", "woh",
+    "wo", "ye", "bhai", "acha", "accha", "theek", "thik", "abhi", "kal", "bolo", "matlab", "na",
+    "par", "pe", "wala", "wali", "hum", "humko", "apna", "log", "kuch", "sab", "bata", "dena",
+];
+
+pub fn detect_language(transcript: &str) -> NotesLanguage {
+    let (deva, latin) = script_counts(transcript);
+    let letters = (deva + latin).max(1);
+    let deva_share = deva as f32 / letters as f32;
+    if deva_share >= 0.5 {
+        return NotesLanguage::Hindi;
+    }
+    let words: Vec<String> = transcript
+        .split_whitespace()
+        .map(|w| {
+            w.chars()
+                .filter(|c| c.is_ascii_alphabetic())
+                .flat_map(char::to_lowercase)
+                .collect()
+        })
+        .filter(|w: &String| !w.is_empty())
+        .collect();
+    let markers = words
+        .iter()
+        .filter(|w| HINGLISH_MARKERS.contains(&w.as_str()))
+        .count();
+    // "to"/"na"/"par" also occur in English; real Hinglish runs well above 10%.
+    let marker_share = markers as f32 / words.len().max(1) as f32;
+    if deva_share >= 0.15 || marker_share >= 0.12 {
+        NotesLanguage::Hinglish
+    } else {
+        NotesLanguage::English
+    }
+}
+
+// ---- pass 1: proofread ------------------------------------------------------
+
+pub const PROOFREAD_PROMPT: &str = "You proofread one chunk of a speech-to-text meeting transcript. Speakers mix Hindi and English freely.
+
+Rules:
+1. Output the SAME lines in the SAME order, one output line per input line. Keep any 'Speaker N:' prefix exactly.
+2. Fix obvious recognition errors, spelling and punctuation using context. Remove filler sounds (um, uh, hmm) and stutters.
+3. Keep every line in the language AND script it is written in. Devanagari stays Devanagari, Latin stays Latin. Never translate, never transliterate.
+4. Never summarise, add, reorder or drop information. If a line is garbled and you cannot tell what was said, copy it unchanged.
+5. Output only the transcript lines. No preamble, no notes, no code fences.";
+
+// ---- pass 1b: condense very long meetings ---------------------------------
+
+pub const CONDENSE_PROMPT: &str = "You condense one part of a long meeting transcript into dense notes for a later summariser.
+
+Write short bullet lines ('- ...') covering every concrete fact: topics, numbers, amounts, dates, names, proposals, objections, agreements, and every commitment or request with who will do it and by when (quote the person's name exactly as said). Skip greetings, mic checks and small talk. Never invent anything.
+Write in the same language and script the transcript uses; do not translate. Output only the bullet lines.";
+
+// ---- pass 2: notes ----------------------------------------------------------
+
+const NOTES_PROMPT: &str = "You write meeting notes for a busy person who was in the meeting, from a speech-to-text transcript plus their own scratch notes. The notes must tell them exactly what happened and what happens next.
+
+Return ONE JSON object and nothing else:
+{\"summary\": string, \"key_points\": [string], \"decisions\": [string], \"open_questions\": [string], \"action_items\": [{\"text\": string, \"assignee\": string, \"due_hint\": string}]}
+
+LANGUAGE: write every field in {LANGUAGE}. Keep names, numbers, amounts and product terms exactly as spoken.
+
+summary: {SUMMARY_LEN} Say what actually happened: who was involved (names if said), the concrete subject, and where it landed (outcome, agreement, or next step). Use the specific nouns and numbers from the meeting.
+  Bad: \"The meeting focused on reviewing the report and discussing growth.\"
+  Good: \"Asha took Vikram through the vendor's growth report; they judged its projections too optimistic and agreed to rebuild the valuation from current financials before Tuesday's call with the vendor.\"
+  Never start with 'The meeting', 'The team discussed', 'This meeting' or 'In this meeting'.
+
+key_points: {KP_LEN} One line each, specific: facts, numbers, options weighed, concerns, context needed later. Start each with its topic. Do not repeat the summary, a decision or an action item.
+
+decisions: only things that were actually settled or agreed (\"final hai\", \"let's go with X\", \"theek hai, yahi karte hain\"). A proposal, opinion or wish is NOT a decision. Use [] if nothing was settled.
+
+action_items: every commitment or request (\"I'll send it\", \"can you check\", \"bhej dena\", \"kar dunga\").
+  text: starts with a verb and is specific enough to act on (\"Send revised quote for the Bali package\", not \"Follow up\").
+  assignee: the person's name exactly as it appears in the transcript or scratch notes. If only a speaker label is known, use it (\"Speaker 2\"). If the owner is unclear, omit the field. Never use a team, role or placeholder (no \"team\", \"everyone\", \"client\", \"unknown\").
+  due_hint: the deadline as stated (\"Friday\", \"kal\", \"by 15 Dec\", \"before go-live\"). Omit the field if none was stated.
+
+open_questions: only questions raised in the meeting that were left unanswered. Never invent questions. Use [] if none.
+
+SCRATCH NOTES are the user's own notes typed during the meeting. They mark what the user cares about most. Every scratch line must appear somewhere in your output, expanded with what the transcript says about it (scratch \"99%\" becomes \"Homepage trust badge: 99% client retention\"). Scratch lines that are to-dos become action items. If the transcript says nothing about a scratch line, include it as written.
+
+FAITHFULNESS: use only what is in the transcript and scratch notes. The transcript has recognition errors; if a passage is garbled, leave it out rather than guess. Skip greetings, mic checks and small talk. Each fact appears in exactly one section.";
+
+pub fn notes_prompt(lang: NotesLanguage, detailed: bool) -> String {
+    let (summary_len, kp_len) = if detailed {
+        (
+            "4-7 sentences covering every major thread.",
+            "Every substantive fact and discussion thread; a long meeting can have 10-20.",
+        )
+    } else {
+        (
+            "2-4 sentences.",
+            "The facts worth keeping: 3-5 for a short call, up to ~12 for a dense one. Short lines, full coverage.",
+        )
+    };
+    NOTES_PROMPT
+        .replace("{LANGUAGE}", lang.instruction())
+        .replace("{SUMMARY_LEN}", summary_len)
+        .replace("{KP_LEN}", kp_len)
+}
+
+pub fn notes_user_message(transcript: &str, scratch: &str, digest: bool) -> String {
+    let label = if digest {
+        "TRANSCRIPT DIGEST (condensed from a long meeting, in order)"
+    } else {
+        "TRANSCRIPT"
+    };
+    format!(
+        "{label}:\n{}\n\nSCRATCH NOTES (typed by the user during the meeting, high priority):\n{}\n\nReturn the JSON object now.",
+        if transcript.trim().is_empty() { "(none)" } else { transcript.trim() },
+        if scratch.trim().is_empty() { "(none)" } else { scratch.trim() },
+    )
+}
+
+/// JSON schema for the notes object (used as tool parameters for OpenAI-style
+/// APIs and as Ollama's `format` for constrained decoding).
+pub fn notes_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "summary": { "type": "string" },
+            "key_points": { "type": "array", "items": { "type": "string" } },
+            "decisions": { "type": "array", "items": { "type": "string" } },
+            "open_questions": { "type": "array", "items": { "type": "string" } },
+            "action_items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": { "type": "string" },
+                        "assignee": { "type": "string" },
+                        "due_hint": { "type": "string" }
+                    },
+                    "required": ["text"]
+                }
+            }
+        },
+        "required": ["summary", "key_points", "decisions", "open_questions", "action_items"]
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_language() {
+        assert_eq!(detect_language("तो दस बजे वहां जाना है तो कल रात को वहीं रुकते हैं"), NotesLanguage::Hindi);
+        assert_eq!(
+            detect_language("humko bhi wohi hope ke basis pe hum log kyu invest karenge? Profit ke base pe nahi"),
+            NotesLanguage::Hinglish
+        );
+        assert_eq!(
+            detect_language("So these are the insights from last month, we received the package on the 16th."),
+            NotesLanguage::English
+        );
+    }
+
+    #[test]
+    fn prompt_has_no_unfilled_slots() {
+        for d in [true, false] {
+            let p = notes_prompt(NotesLanguage::Hinglish, d);
+            assert!(!p.contains('{') || p.contains("{\"summary\""));
+            assert!(!p.contains("{LANGUAGE}") && !p.contains("{KP_LEN}"));
+        }
+    }
+}

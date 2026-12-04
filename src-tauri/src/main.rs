@@ -15,6 +15,7 @@ mod notes;
 mod prompt;
 mod stt;
 mod store;
+mod transcript;
 mod whisper;
 
 use std::sync::Mutex;

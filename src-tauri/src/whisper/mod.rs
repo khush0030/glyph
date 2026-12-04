@@ -197,6 +197,7 @@ pub async fn transcribe_recording(
             .filter(|s| !s.is_empty())
             .ok_or("No Sarvam API key — add it in Settings → API keys, or switch the transcription engine to Private.")?;
         let segs = crate::stt::transcribe_wav(&app, &key, &wav_path, lang.as_deref()).await?;
+        let segs = crate::transcript::clean_segments(segs);
         let _ = app.emit(
             events::RECORDING_STATUS,
             serde_json::json!({"state":"transcribed","segments":segs.len()}),
@@ -218,6 +219,7 @@ pub async fn transcribe_recording(
     })
     .await
     .map_err(|e| e.to_string())??;
+    let segs = crate::transcript::clean_segments(segs);
     let _ = app.emit(
         events::RECORDING_STATUS,
         serde_json::json!({"state":"transcribed","segments":segs.len()}),
