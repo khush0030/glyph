@@ -149,8 +149,15 @@ pub fn notes_prompt(lang: NotesLanguage, detailed: bool) -> String {
         .replace("{KP_LEN}", kp_len)
 }
 
-pub fn notes_user_message(transcript: &str, scratch: &str, digest: bool, negated: &[String], roster: &[String]) -> String {
-    let people = if roster.is_empty() {
+pub fn notes_user_message(
+    transcript: &str,
+    scratch: &str,
+    digest: bool,
+    negated: &[String],
+    roster: &[String],
+    known: &std::collections::BTreeMap<String, String>,
+) -> String {
+    let mut people = if roster.is_empty() {
         String::new()
     } else {
         format!(
@@ -158,6 +165,13 @@ pub fn notes_user_message(transcript: &str, scratch: &str, digest: bool, negated
             roster.join(", ")
         )
     };
+    if !known.is_empty() {
+        let pairs: Vec<String> = known.iter().map(|(k, v)| format!("{k} = {v}")).collect();
+        people.push_str(&format!(
+            "KNOWN SPEAKERS (from the meeting app, certain; use these names): {}\n\n",
+            pairs.join(", ")
+        ));
+    }
     let label = if digest {
         "TRANSCRIPT DIGEST (condensed from a long meeting, in order)"
     } else {

@@ -681,7 +681,11 @@ pub fn delete_audio(db: State<'_, Db>, id: String) -> Result<(), String> {
         params![id],
         |r| r.get::<_, Option<String>>(0),
     ) {
-        let _ = std::fs::remove_file(path);
+        // The WAV and its side files (levels, Meet speaker data).
+        let stem = path.strip_suffix(".wav").unwrap_or(&path).to_string();
+        for p in [path.clone(), format!("{stem}.act"), format!("{stem}.meet.json"), format!("{stem}.names.json")] {
+            let _ = std::fs::remove_file(p);
+        }
     }
     conn.execute("UPDATE notes SET audio_path = NULL, updated_at = ?2 WHERE id = ?1", params![id, now_ms()])
         .map_err(|e| e.to_string())?;

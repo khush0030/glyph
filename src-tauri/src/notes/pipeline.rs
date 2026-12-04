@@ -36,7 +36,7 @@ pub async fn generate<B: ChatBackend>(
     scratch: &str,
     opts: Options,
 ) -> Result<GeneratedNote, NotesError> {
-    generate_with_roster(backend, transcript, scratch, opts, &[]).await
+    generate_with_roster(backend, transcript, scratch, opts, &[], &Default::default()).await
 }
 
 /// As `generate`, with the meeting's calendar attendees (not the user) for
@@ -47,6 +47,7 @@ pub async fn generate_with_roster<B: ChatBackend>(
     scratch: &str,
     opts: Options,
     roster: &[String],
+    known: &super::Known,
 ) -> Result<GeneratedNote, NotesError> {
     let cleaned = transcript::clean_text(transcript);
     let proofread = if opts.skip_proofread || cleaned.is_empty() {
@@ -61,11 +62,11 @@ pub async fn generate_with_roster<B: ChatBackend>(
     } else {
         (proofread, false)
     };
-    let mut note = summarize(backend, &body, scratch, lang, opts.detailed, digest, roster).await?;
+    let mut note = summarize(backend, &body, scratch, lang, opts.detailed, digest, roster, known).await?;
     repair(&mut note, &format!("{cleaned}\n{body_for_repair}"), scratch);
     let added = super::tasks::add_missing(&mut note, &body_for_repair);
     super::tasks::fill_owners(&mut note, &body_for_repair);
-    super::speakers::finalize(&mut note, &body_for_repair, roster);
+    super::speakers::finalize(&mut note, &body_for_repair, roster, known);
     if added > 0 {
         tracing::warn!("added {added} action items the model dropped");
     }
@@ -209,11 +210,12 @@ async fn summarize<B: ChatBackend>(
     detailed: bool,
     digest: bool,
     roster: &[String],
+    known: &super::Known,
 ) -> Result<GeneratedNote, NotesError> {
     let system = prompt::notes_prompt(lang, detailed);
     let schema = prompt::notes_schema();
     let negated = prompt::negated_lines(body);
-    let base_user = prompt::notes_user_message(body, scratch, digest, &negated, roster);
+    let base_user = prompt::notes_user_message(body, scratch, digest, &negated, roster, known);
     let mut user = base_user.clone();
     // Best attempt so far: fewest problems, and never an empty note.
     let mut best: Option<(usize, GeneratedNote)> = None;

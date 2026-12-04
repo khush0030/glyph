@@ -118,6 +118,7 @@ pub fn start_recording(app: AppHandle, source: String) -> Result<String, String>
         .ok();
 
     tracing::info!("start_recording (source={source}) → {wav_str}");
+    crate::meet::RECORDING.store(true, std::sync::atomic::Ordering::Relaxed);
     let (rx, child) = spawn_sidecar(&app)?;
 
     let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
@@ -173,6 +174,8 @@ pub async fn stop_recording(app: AppHandle) -> Result<String, String> {
             tracing::error!("stop_recording: WAV finalize timed out for {wav_path}");
         }
     }
+    crate::meet::RECORDING.store(false, std::sync::atomic::Ordering::Relaxed);
+    crate::meet::save_for_recording(&wav_path);
     tracing::info!("stop_recording → saved {wav_path}");
     Ok(wav_path)
 }

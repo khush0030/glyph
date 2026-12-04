@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --ink:#24211c; --muted:#6f685d; --line:#e7e1d6; --bg:#fbf8f2; --ok:#2f8f5b; --bad:#b4513a; }
+  body { margin:0; width:280px; font:13px/1.45 -apple-system, system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:14px 16px 10px; font:600 16px Georgia, serif; border-bottom:1px solid var(--line); }
+  .row { display:flex; justify-content:space-between; padding:8px 16px; border-bottom:1px solid var(--line); }
+  .k { color:var(--muted); }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  label { display:flex; gap:8px; align-items:center; padding:10px 16px; }
+  p { margin:0; padding:10px 16px 14px; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+  <header>Glyph for Google Meet</header>
+  <div class="row"><span class="k">Glyph app</span><span id="glyph">…</span></div>
+  <div class="row"><span class="k">Recording</span><span id="rec">…</span></div>
+  <div class="row"><span class="k">Captions found</span><span id="cap">…</span></div>
+  <div class="row"><span class="k">Speaking now</span><span id="who">…</span></div>
+  <label><input type="checkbox" id="hide"> Hide Meet's captions on screen</label>
+  <p>Glyph reads speaker names from Meet's captions. Nothing leaves your Mac.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

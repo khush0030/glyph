@@ -477,6 +477,7 @@ mod tests {
             "",
             crate::notes::pipeline::Options { detailed: false, skip_proofread: false },
             &roster,
+            &Default::default(),
         )
         .await
         .expect("Sarvam notes");

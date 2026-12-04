@@ -298,15 +298,15 @@ pub async fn generate_notes(
     note_id: Option<String>,
 ) -> Result<GeneratedNote, String> {
     let detailed = depth.as_deref() == Some("detailed");
-    let roster = match note_id {
+    let (roster, known) = match note_id {
         Some(id) => roster_for_note(&app, &id).await,
-        None => vec![],
+        None => (vec![], Default::default()),
     };
     if !roster.is_empty() {
         tracing::info!("notes: {} calendar attendee(s) for speaker naming", roster.len());
     }
     if crate::local::is_cloud(engine.as_deref()) {
-        return run_cloud(model, &transcript, &scratch, detailed, &roster).await;
+        return run_cloud(model, &transcript, &scratch, detailed, &roster, &known).await;
     }
     let local = llm::OllamaNative::for_meeting(
         &crate::local::llm_choice(&app),
@@ -316,34 +316,47 @@ pub async fn generate_notes(
         detailed,
         skip_proofread: transcript.len() > LOCAL_PROOFREAD_MAX_CHARS,
     };
-    match pipeline::generate_with_roster(&local, &transcript, &scratch, opts, &roster).await {
+    match pipeline::generate_with_roster(&local, &transcript, &scratch, opts, &roster, &known).await {
         Ok(n) => Ok(n),
         Err(e) if cloud_fallback == Some(true) && crate::local::sarvam_key().is_some() => {
             tracing::warn!("local notes failed, falling back to cloud: {e}");
-            run_cloud(model, &transcript, &scratch, detailed, &roster).await
+            run_cloud(model, &transcript, &scratch, detailed, &roster, &known).await
         }
         Err(e) => Err(e.to_string()),
     }
 }
 
-/// Attendee names for a note's meeting: its calendar event, matched by title
-/// near the note's start, else whatever event was on at that time.
-async fn roster_for_note(app: &tauri::AppHandle, note_id: &str) -> Vec<String> {
+/// Speaker label → name already known from Google Meet captions.
+pub type Known = std::collections::BTreeMap<String, String>;
+
+/// Who was in a note's meeting: calendar attendees (event matched by title
+/// near the note's start, else the event on at that time) plus Google Meet
+/// participants, and the Meet-derived label → name map.
+async fn roster_for_note(app: &tauri::AppHandle, note_id: &str) -> (Vec<String>, Known) {
     use tauri::Manager;
     let row = {
         let db = app.state::<crate::commands::Db>();
-        let Ok(conn) = db.0.lock() else { return vec![] };
+        let Ok(conn) = db.0.lock() else { return (vec![], Known::new()) };
         conn.query_row(
-            "SELECT title, created_at FROM notes WHERE id = ?1",
+            "SELECT title, created_at, audio_path FROM notes WHERE id = ?1",
             [note_id],
-            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?)),
         )
         .ok()
     };
-    match row {
-        Some((title, at)) => crate::calendar::roster_for(&title, at).await,
-        None => vec![],
+    let Some((title, at, audio)) = row else { return (vec![], Known::new()) };
+    let mut roster = crate::calendar::roster_for(&title, at).await;
+    let mut known = Known::new();
+    if let Some(wav) = audio {
+        known = crate::transcript::meet::load_names(&wav);
+        let extra = crate::meet::load(&wav).map(|s| s.participants).unwrap_or_default();
+        for n in known.values().cloned().chain(extra) {
+            if !roster.iter().any(|r| r.eq_ignore_ascii_case(&n)) {
+                roster.push(n);
+            }
+        }
     }
+    (roster, known)
 }
 
 async fn run_cloud(
@@ -352,10 +365,11 @@ async fn run_cloud(
     scratch: &str,
     detailed: bool,
     roster: &[String],
+    known: &Known,
 ) -> Result<GeneratedNote, String> {
     let backend = sarvam_backend(model)?;
     let opts = pipeline::Options { detailed, skip_proofread: false };
-    pipeline::generate_with_roster(&backend, transcript, scratch, opts, roster)
+    pipeline::generate_with_roster(&backend, transcript, scratch, opts, roster, known)
         .await
         .map_err(|e| e.to_string())
 }

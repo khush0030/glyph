@@ -109,9 +109,6 @@ export function useRecordingController(): RecordingController {
         }
       }
       await commands.saveSegments(id, segs);
-      if (segs.length > 0 && s.audio_retention === "delete") {
-        await commands.deleteAudio(id).catch((e) => logClientError("delete_audio", e));
-      }
       // Fold into notes from the freshly-saved transcript + scratch.
       const note = await commands.getNote(id);
       const text = note.segments.map((x) => x.text).join("\n");
@@ -131,6 +128,10 @@ export function useRecordingController(): RecordingController {
           logClientError("generate_notes", e);
           setStopError("Transcript saved, but notes couldn't be generated. Try again from the note.");
         }
+      }
+      // After notes: generation reads Meet speaker names stored beside the audio.
+      if (segs.length > 0 && s.audio_retention === "delete") {
+        await commands.deleteAudio(id).catch((e) => logClientError("delete_audio", e));
       }
     } catch (e) {
       logClientError("stop_flow", e);

@@ -39,12 +39,17 @@ fn ground(name: &str, roster: &[String], transcript_low: &str) -> Option<String>
 }
 
 /// Check the model's mapping, add the 1:1 default, and apply names.
-pub fn finalize(note: &mut GeneratedNote, transcript: &str, roster: &[String]) {
+pub fn finalize(note: &mut GeneratedNote, transcript: &str, roster: &[String], known: &BTreeMap<String, String>) {
     let labels = labels(transcript);
     let low = transcript.to_lowercase();
-    let mut map: BTreeMap<String, String> = BTreeMap::new();
+    // Names from the meeting app are certain and win over the model.
+    let mut map: BTreeMap<String, String> = known
+        .iter()
+        .filter(|(k, _)| labels.contains(k))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
     for (k, v) in &note.speakers {
-        if k != "You" && labels.contains(k) {
+        if k != "You" && labels.contains(k) && !map.contains_key(k) {
             if let Some(name) = ground(v, roster, &low) {
                 if !map.values().any(|x| x == &name) {
                     map.insert(k.clone(), name);
@@ -124,7 +129,7 @@ mod tests {
             "action_items": [{"text": "Review the sheet", "assignee": "Speaker 2"}],
             "speakers": {"Speaker 1": "Lekha", "Speaker 2": "rahul", "Speaker 12": "Bob", "You": "Khush"}
         }));
-        finalize(&mut n, T, &["Rahul Shah".into()]);
+        finalize(&mut n, T, &["Rahul Shah".into()], &BTreeMap::new());
         assert_eq!(n.speakers.get("Speaker 1").map(String::as_str), Some("Lekha")); // said in call
         assert_eq!(n.speakers.get("Speaker 2").map(String::as_str), Some("Rahul Shah")); // roster spelling
         assert!(!n.speakers.contains_key("Speaker 12")); // "Bob" is invented
@@ -139,7 +144,7 @@ mod tests {
             "summary": "They agreed to send them today.", "key_points": [], "decisions": [], "open_questions": [],
             "action_items": [{"text": "Send the files", "assignee": "Them"}]
         }));
-        finalize(&mut n, t, &["Priya K".into()]);
+        finalize(&mut n, t, &["Priya K".into()], &BTreeMap::new());
         assert_eq!(n.speakers.get("Them").map(String::as_str), Some("Priya K"));
         assert_eq!(n.action_items[0].assignee.as_deref(), Some("Priya K"));
         assert_eq!(n.summary, "They agreed to send them today.");

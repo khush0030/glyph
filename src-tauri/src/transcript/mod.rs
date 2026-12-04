@@ -17,6 +17,7 @@
 //! It never rewrites words: only noise is removed. Turning any leftover
 //! Hindi into English is pass 1's job (notes/pipeline.rs).
 
+pub mod meet;
 pub mod sides;
 
 use crate::whisper::Seg;

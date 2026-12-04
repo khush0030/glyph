@@ -10,7 +10,7 @@ use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextPar
 
 use crate::events;
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Seg {
     pub text: String,
@@ -250,6 +250,9 @@ pub async fn transcribe_recording(
     // silence hallucinations, speaker renumbering); original_text is kept.
     let segs = crate::transcript::sides::label_from_file(segs, &wav_path);
     let segs = crate::transcript::clean_segments(segs);
+    // Google Meet names (from the Glyph Meet extension), after cleanup so
+    // speaker numbering isn't redone.
+    let segs = crate::transcript::meet::label_from_file(segs, &wav_path);
     let _ = app.emit(
         events::RECORDING_STATUS,
         serde_json::json!({"state":"transcribed","segments":segs.len()}),

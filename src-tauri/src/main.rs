@@ -12,6 +12,7 @@ mod events;
 mod gmail;
 mod keychain;
 mod logging;
+mod meet;
 mod local;
 mod notes;
 mod prompt;
@@ -47,6 +48,7 @@ fn main() {
             tracing::info!("glyph db ready at {}", db_path.display());
             app.manage(Db(Mutex::new(conn)));
             detect::start_if_enabled(app.handle());
+            meet::start();
             window::present_main(app.handle());
             // Menu-bar item. A failure here must not stop the app launching.
             if let Err(e) = tray::init(app.handle()) {
