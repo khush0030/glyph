@@ -3,16 +3,39 @@
   "name": "Glyph for Google Meet",
   "version": "0.1.0",
   "description": "Tells the Glyph Mac app who is speaking in Google Meet, so your notes have real names. Stays on your Mac.",
-  "permissions": ["storage"],
-  "host_permissions": ["http://127.0.0.1:47821/*"],
-  "background": { "service_worker": "background.js" },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:47821/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://meet.google.com/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
-  "action": { "default_title": "Glyph for Google Meet", "default_popup": "popup.html" },
-  "icons": { "128": "icon128.png" }
+  "action": {
+    "default_title": "Glyph for Google Meet",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "homepage_url": "https://oltaflock.ai/glyph"
 }
