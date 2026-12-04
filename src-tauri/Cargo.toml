@@ -5,12 +5,13 @@ description = "Glyph — desktop-first macOS meeting notetaker"
 authors = ["OltaFlock AI"]
 edition = "2021"
 rust-version = "1.77"
+default-run = "glyph"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api"] }
+tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 tauri-plugin-shell = "2"
 serde = { version = "1", features = ["derive"] }
@@ -29,7 +30,14 @@ sha2 = "0.10"
 getrandom = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 whisper-rs = { version = "0.14", features = ["metal"] }
+chrono-tz = "0.10"
 
 [features]
 # Tauri v2: custom-protocol is enabled for release builds by the CLI.
 custom-protocol = ["tauri/custom-protocol"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-event-kit = { version = "0.3", features = ["EKEventStore", "EKEvent", "EKCalendarItem", "EKParticipant", "EKObject", "EKTypes", "EKCalendar", "block2"] }
+objc2-foundation = { version = "0.3", features = ["NSDate", "NSArray", "NSString", "NSURL", "NSError", "NSPredicate"] }

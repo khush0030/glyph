@@ -1,13 +1,8 @@
 import { useState } from "react";
 import { PlusIcon } from "./Icons";
 
-// Manual action-item entry (mockup .addai). M0 keeps added items in local
-// state; M4 persists them with source='manual'.
-export default function AddActionItem({
-  onAdd,
-}: {
-  onAdd: (text: string) => void;
-}) {
+// Manual action-item entry. Enter adds, Escape cancels.
+export default function AddActionItem({ onAdd }: { onAdd: (text: string) => void }) {
   const [active, setActive] = useState(false);
   const [value, setValue] = useState("");
 
@@ -19,33 +14,32 @@ export default function AddActionItem({
     }
   }
 
-  return (
-    <div
-      onClick={() => setActive(true)}
-      className="flex items-center gap-[10px] p-[10px] border border-dashed border-line rounded-[11px] mt-[6px] cursor-text"
-    >
-      {active ? (
-        <>
-          <input
-            autoFocus
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && commit()}
-            placeholder="Type a task and press Enter…"
-            className="border-none bg-transparent font-sans text-[14px] text-ink outline-none flex-1"
-          />
-          <span className="inline-flex items-center gap-[6px] text-[12px] font-semibold text-indigo-deep bg-indigo-soft pl-1 pr-[10px] py-[3px] rounded-[20px]">
-            <span className="w-[18px] h-[18px] rounded-full bg-indigo text-white grid place-items-center text-[9.5px] font-bold">
-              K
-            </span>
-            Khush
-          </span>
-        </>
-      ) : (
-        <span className="text-faint text-[14px] flex items-center gap-[9px]">
-          <PlusIcon className="w-4 h-4" /> Add an action item manually
-        </span>
-      )}
+  return active ? (
+    <div className="flex items-start gap-3 py-[7px] -mx-2 px-2">
+      <span className="mt-[4px] w-[16px] h-[16px] rounded-[5px] border border-dashed border-faint/70 shrink-0" />
+      <input
+        autoFocus
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") {
+            setValue("");
+            setActive(false);
+          }
+        }}
+        onBlur={() => !value.trim() && setActive(false)}
+        placeholder="Add a to-do and press Enter"
+        className="flex-1 border-none bg-transparent font-serif text-[16px] leading-[1.55] text-ink outline-none placeholder:text-faint"
+      />
     </div>
+  ) : (
+    <button
+      type="button"
+      onClick={() => setActive(true)}
+      className="flex items-center gap-3 py-[7px] -mx-2 px-2 text-[13px] text-faint hover:text-muted transition-colors"
+    >
+      <PlusIcon className="w-[16px] h-[16px]" /> Add a to-do
+    </button>
   );
 }

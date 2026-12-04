@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-// The .ph block: big title + sub on the left, actions on the right.
+// Page title block: serif title + quiet sub-line on the left, actions right.
 export default function PageHeader({
   title,
   sub,
@@ -11,14 +11,12 @@ export default function PageHeader({
   right?: ReactNode;
 }) {
   return (
-    <div className="flex items-end justify-between gap-5 mb-[28px]">
-      <div>
-        <div className="text-[26px] font-extrabold tracking-[-0.8px]">
-          {title}
-        </div>
-        {sub && <div className="text-[13.5px] text-faint mt-1">{sub}</div>}
+    <header className="flex items-end justify-between gap-6 mb-8">
+      <div className="min-w-0">
+        {sub && <div className="text-small text-faint mb-[6px]">{sub}</div>}
+        <h1 className="font-serif text-display text-ink">{title}</h1>
       </div>
-      {right && <div className="flex gap-[10px]">{right}</div>}
-    </div>
+      {right && <div className="flex items-center gap-2 shrink-0 pb-[4px]">{right}</div>}
+    </header>
   );
 }

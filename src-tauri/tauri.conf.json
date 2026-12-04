@@ -16,11 +16,17 @@
         "label": "main",
         "title": "Glyph",
         "width": 1180,
-        "height": 780,
+        "height": 812,
         "minWidth": 940,
         "minHeight": 640,
         "resizable": true,
-        "titleBarStyle": "Transparent"
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "transparent": true,
+        "windowEffects": {
+          "effects": ["sidebar"],
+          "state": "followsWindowActiveState"
+        }
       },
       {
         "label": "prompt",

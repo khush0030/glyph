@@ -5,7 +5,8 @@ import { commands } from "./ipc";
 export type SettingsMap = Record<string, string>;
 
 export const DEFAULTS: SettingsMap = {
-  engine: "cloud",
+  engine: "local",
+  cloud_fallback: "off",
   analysis_model: "sarvam-105b",
   notes_depth: "concise",
   language: "auto",

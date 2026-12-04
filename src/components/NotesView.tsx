@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import ActionItems from "./ActionItems";
-import { Btn, Seg } from "./ui";
-import { ChevronDownIcon } from "./Icons";
+import { Btn, Seg, Banner, Skeleton, Spinner } from "./ui";
+import { ChevronDownIcon, FolderIcon, RefreshIcon, SparkleIcon, DocIcon, MailIcon } from "./Icons";
 import { isDevanagari } from "../lib/useTranscript";
 import type { StoredActionItem, NotesDepth } from "../lib/ipc";
 
@@ -12,16 +12,6 @@ export interface GeneratedDisplay {
   openQuestions: string[];
   model: string;
 }
-
-// Per-section accent: a small dot colour + a soft count-chip colour. Gives each
-// section a glanceable identity (and a bit of life) without shouting. The full
-// class literals live here so Tailwind picks them up.
-const ACCENT = {
-  key: { dot: "before:bg-indigo", chip: "bg-indigo-soft text-indigo-deep" },
-  decisions: { dot: "before:bg-green", chip: "bg-green-soft text-green" },
-  questions: { dot: "before:bg-amber", chip: "bg-amber-soft text-amber" },
-  actions: { dot: "before:bg-indigo", chip: "bg-indigo-soft text-indigo-deep" },
-} as const;
 
 // The AI-cleaned notes, styled to read like a calm Granola-style document: a
 // short summary leads (clamped if long), everything else lives in collapsible
@@ -46,6 +36,7 @@ export default function NotesView({
   onRetranscribe,
   canRetranscribe,
   retranscribing,
+  live = false,
 }: {
   generated: GeneratedDisplay | null;
   actionItems: StoredActionItem[];
@@ -66,13 +57,15 @@ export default function NotesView({
   onRetranscribe: () => void;
   canRetranscribe: boolean;
   retranscribing: boolean;
+  /** True while this meeting is being recorded: show only the scratchpad. */
+  live?: boolean;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({
     key: true,
     decisions: false,
     questions: false,
     actions: true,
-    scratch: scratch.trim().length > 0,
+    scratch: live || scratch.trim().length > 0,
   });
   const [summaryExpanded, setSummaryExpanded] = useState(false);
   const toggle = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
@@ -86,119 +79,105 @@ export default function NotesView({
     />
   );
 
+  const link = "text-[12px] text-muted hover:text-ink inline-flex items-center gap-[6px] disabled:opacity-40";
   const utilities = (
     <div className="flex items-center gap-4">
-      <button
-        type="button"
-        onClick={onRevealFiles}
-        className="text-[12px] font-semibold text-faint hover:text-ink"
-      >
-        Show files
+      <button type="button" onClick={onRevealFiles} className={link}>
+        <FolderIcon className="w-[14px] h-[14px]" /> Show files
       </button>
       {canRetranscribe && (
-        <button
-          type="button"
-          onClick={onRetranscribe}
-          disabled={retranscribing}
-          className="text-[12px] font-semibold text-faint hover:text-ink disabled:opacity-40"
-        >
-          {retranscribing ? "Re-transcribing…" : "Re-transcribe ↻"}
+        <button type="button" onClick={onRetranscribe} disabled={retranscribing} className={link}>
+          <RefreshIcon className="w-[14px] h-[14px]" />
+          {retranscribing ? "Re-transcribing…" : "Re-transcribe"}
         </button>
       )}
     </div>
   );
 
-  // Your notes (scratch) — a collapsible block so it stops eating a whole
-  // sidebar, but stays editable.
+  // Your own notes, typed during the meeting. Folded into the AI notes.
   const scratchBlock = (
-    <div className="border-t border-line">
+    <section className="mt-2">
       <button
         type="button"
         onClick={() => toggle("scratch")}
-        className="w-full flex items-center justify-between py-[15px] group text-left"
+        aria-expanded={open.scratch}
+        className="w-full flex items-center gap-2 py-3 group text-left"
       >
-        <span className="text-[13.5px] font-bold text-ink">Your notes</span>
+        <h3 className="font-serif text-heading text-ink">Your notes</h3>
         <ChevronDownIcon
-          className={`w-4 h-4 text-faint group-hover:text-muted transition-transform ${
-            open.scratch ? "" : "-rotate-90"
-          }`}
+          className={`w-[14px] h-[14px] text-faint group-hover:text-muted transition-transform ${open.scratch ? "" : "-rotate-90"}`}
         />
       </button>
       {open.scratch && (
         <textarea
           value={scratch}
           onChange={(e) => onScratch(e.target.value)}
-          placeholder="Jot anything — it gets folded into the clean notes when you generate."
-          className="w-full min-h-[120px] mb-[18px] border border-line rounded-[12px] px-[14px] py-3 font-sans text-[14px] leading-[1.55] text-ink resize-none outline-none bg-surface focus:border-indigo"
+          placeholder="Type anything during the meeting. Glyph folds it into the notes."
+          className="w-full min-h-[120px] rounded-r border border-line-soft bg-surface/70 px-4 py-3 font-serif text-[15.5px] leading-[1.65] text-prose resize-none outline-none placeholder:text-faint focus:border-line focus:bg-surface transition-colors"
         />
       )}
-    </div>
+    </section>
   );
 
   if (generating) {
     return (
-      <div className="pt-1">
-        <div className="inline-flex items-center gap-[7px] text-[12px] font-semibold text-indigo-deep mb-5">
-          <span className="w-[6px] h-[6px] rounded-full bg-indigo animate-pulse-dot" />
-          Proofreading &amp; summarizing…
+      <div className="pt-1" role="status">
+        <div className="inline-flex items-center gap-2 text-[12.5px] text-muted mb-6">
+          <Spinner className="w-[14px] h-[14px] text-indigo" />
+          Reading the transcript and writing your notes…
         </div>
-        <div className="space-y-3">
-          {[96, 88, 92, 70].map((w, i) => (
-            <div key={i} className="h-[12px] rounded bg-line-soft animate-pulse" style={{ width: `${w}%` }} />
-          ))}
-        </div>
+        <Skeleton lines={[94, 88, 97, 60]} />
+        <div className="h-8" />
+        <Skeleton lines={[40, 82, 76]} />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="pt-1">
-        <div className="text-[13.5px] text-rec mb-3">Couldn’t generate notes: {error}</div>
-        <Btn onClick={onGenerate}>Try again</Btn>
-      </div>
+      <Banner tone="error" action={<Btn sm onClick={onGenerate}>Try again</Btn>}>
+        Couldn’t write the notes. {error}
+      </Banner>
     );
+  }
+
+  if (!generated && live) {
+    return <div>{scratchBlock}</div>;
   }
 
   if (!generated) {
     return (
-      <div className="pt-[2px]">
-        <div className="mb-7">
-          <h3 className="text-[15px] font-bold mb-1">No AI notes yet</h3>
-          <p className="text-[13.5px] text-muted mb-4 leading-[1.5]">
-            {canGenerate
-              ? "Fold the transcript and your scratch notes into a clean summary, key points, decisions, and action items."
-              : "Record a meeting or jot some notes, then generate clean structured notes here."}
-          </p>
-          <Btn variant="primary" onClick={onGenerate}>Generate notes</Btn>
+      <div>
+        <div className="rounded-rl border border-dashed border-line px-7 py-7 mb-6">
+          <div className="flex items-start gap-4">
+            <SparkleIcon className="w-5 h-5 text-indigo mt-[3px] shrink-0" />
+            <div className="flex-1">
+              <h3 className="font-serif text-heading text-ink">No notes yet</h3>
+              <p className="text-[13.5px] text-muted mt-1 mb-4 max-w-[460px]">
+                {canGenerate
+                  ? "Turn the transcript and your own notes into a summary, key points, decisions and action items."
+                  : "Record the meeting or type a few notes below, then let Glyph write it up."}
+              </p>
+              <Btn variant="primary" onClick={onGenerate} disabled={!canGenerate}>
+                Write notes
+              </Btn>
+            </div>
+          </div>
         </div>
         {scratchBlock}
       </div>
     );
   }
 
-  const longSummary = generated.summary.length > 320;
+  const longSummary = generated.summary.length > 420;
 
   return (
-    <div className="pt-[2px] animate-fade">
-      <div className="flex items-center justify-end gap-4 mb-[18px]">
-        <button
-          type="button"
-          onClick={onGenerate}
-          className="text-[12px] font-semibold text-faint hover:text-indigo"
-        >
-          Regenerate
-        </button>
-        {depthToggle}
-      </div>
-
-      {/* Summary leads — labelled, larger, higher-contrast, clamped when long. */}
+    <div className="animate-fade selectable">
       {generated.summary && (
-        <div className="mb-1">
-          <h2 className="text-[15px] font-extrabold text-ink mb-[11px]">Summary</h2>
+        <section className="mb-8">
           <p
-            className={`text-[16px] leading-[1.72] text-ink/90 ${
-              !summaryExpanded && longSummary ? "line-clamp-4" : ""
+            className={`font-serif text-[18px] leading-[1.65] text-ink ${
+              !summaryExpanded && longSummary ? "line-clamp-5" : ""
             } ${isDevanagari(generated.summary) ? "dev" : ""}`}
           >
             {generated.summary}
@@ -207,80 +186,50 @@ export default function NotesView({
             <button
               type="button"
               onClick={() => setSummaryExpanded((v) => !v)}
-              className="mt-[7px] text-[12.5px] font-semibold text-indigo hover:text-indigo-deep"
+              className="mt-2 text-[12.5px] text-muted hover:text-ink"
             >
-              {summaryExpanded ? "Show less" : "Show more"}
+              {summaryExpanded ? "Show less" : "Read more"}
             </button>
           )}
-        </div>
+        </section>
       )}
 
-      <div className="mt-6">
-        <CollapsibleSection
-          label="Key points"
-          count={generated.keyPoints.length}
-          chip={ACCENT.key.chip}
-          open={open.key}
-          onToggle={() => toggle("key")}
-        >
-          <BulletList items={generated.keyPoints} dot={ACCENT.key.dot} />
-        </CollapsibleSection>
+      <CollapsibleSection label="Key points" count={generated.keyPoints.length} open={open.key} onToggle={() => toggle("key")}>
+        <BulletList items={generated.keyPoints} />
+      </CollapsibleSection>
 
-        <CollapsibleSection
-          label="Decisions"
-          count={generated.decisions.length}
-          chip={ACCENT.decisions.chip}
-          open={open.decisions}
-          onToggle={() => toggle("decisions")}
-        >
-          <BulletList items={generated.decisions} dot={ACCENT.decisions.dot} />
-        </CollapsibleSection>
+      <CollapsibleSection label="Decisions" count={generated.decisions.length} open={open.decisions} onToggle={() => toggle("decisions")}>
+        <BulletList items={generated.decisions} />
+      </CollapsibleSection>
 
-        <CollapsibleSection
-          label="Open questions"
-          count={generated.openQuestions.length}
-          chip={ACCENT.questions.chip}
-          open={open.questions}
-          onToggle={() => toggle("questions")}
-        >
-          <BulletList items={generated.openQuestions} dot={ACCENT.questions.dot} />
-        </CollapsibleSection>
+      <CollapsibleSection label="Open questions" count={generated.openQuestions.length} open={open.questions} onToggle={() => toggle("questions")}>
+        <BulletList items={generated.openQuestions} />
+      </CollapsibleSection>
 
-        <CollapsibleSection
-          label="Action items"
-          count={actionItems.length}
-          chip={ACCENT.actions.chip}
-          open={open.actions}
-          onToggle={() => toggle("actions")}
-        >
-          <ActionItems
-            items={actionItems.map((a) => ({
-              id: a.id,
-              text: a.text,
-              assignee: a.assignee,
-              dueHint: a.dueHint,
-            }))}
-            onAdd={onAddActionItem}
-            onDelete={onDeleteActionItem}
-          />
-        </CollapsibleSection>
+      <CollapsibleSection label="Action items" count={actionItems.length} open={open.actions} onToggle={() => toggle("actions")} always>
+        <ActionItems
+          items={actionItems.map((a) => ({ id: a.id, text: a.text, assignee: a.assignee, dueHint: a.dueHint }))}
+          onAdd={onAddActionItem}
+          onDelete={onDeleteActionItem}
+        />
+      </CollapsibleSection>
 
-        {scratchBlock}
-      </div>
+      {scratchBlock}
 
-      <div className="mt-6 pt-4 border-t border-line-soft flex items-center justify-between gap-3">
-        {utilities}
+      <div className="mt-10 pt-4 border-t border-line-soft flex items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          {utilities}
+        </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onExportPdf}
-            disabled={exporting}
-            className="text-[12.5px] font-semibold border border-line rounded-[10px] px-[13px] py-[9px] hover:border-faint disabled:opacity-40"
-          >
-            {exporting ? "Exporting…" : "Export PDF"}
+          <button type="button" onClick={onGenerate} className={link}>
+            <SparkleIcon className="w-[14px] h-[14px]" /> Rewrite
           </button>
+          {depthToggle}
+          <Btn onClick={onExportPdf} disabled={exporting}>
+            <DocIcon className="w-[14px] h-[14px]" /> {exporting ? "Exporting…" : "PDF"}
+          </Btn>
           <Btn variant="primary" onClick={onEmail}>
-            Email attendees
+            <MailIcon className="w-[14px] h-[14px]" /> Email notes
           </Btn>
         </div>
       </div>
@@ -291,53 +240,47 @@ export default function NotesView({
 function CollapsibleSection({
   label,
   count,
-  chip,
   open,
   onToggle,
   children,
+  always = false,
 }: {
   label: string;
   count: number;
-  chip: string;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
+  /** Render even when empty (e.g. action items, which can be added by hand). */
+  always?: boolean;
 }) {
-  if (count === 0) return null;
+  if (count === 0 && !always) return null;
   return (
-    <div className="border-t border-line first:border-t-0">
+    <section className="mb-5">
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-center justify-between py-[15px] group text-left"
+        aria-expanded={open}
+        className="w-full flex items-center gap-2 py-2 group text-left"
       >
-        <span className="flex items-center gap-[10px]">
-          <span className="text-[13.5px] font-bold text-ink">{label}</span>
-          <span
-            className={`text-[11px] font-bold rounded-full min-w-[19px] h-[19px] px-[6px] inline-flex items-center justify-center ${chip}`}
-          >
-            {count}
-          </span>
-        </span>
+        <h3 className="font-serif text-heading text-ink">{label}</h3>
+        {count > 0 && <span className="text-micro text-faint tabular-nums mt-[3px]">{count}</span>}
         <ChevronDownIcon
-          className={`w-4 h-4 text-faint group-hover:text-muted transition-transform ${
-            open ? "" : "-rotate-90"
-          }`}
+          className={`w-[14px] h-[14px] text-faint opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-all ${open ? "" : "-rotate-90 opacity-100"}`}
         />
       </button>
-      {open && <div className="pb-[20px] -mt-[2px]">{children}</div>}
-    </div>
+      {open && <div className="pt-1 pb-2">{children}</div>}
+    </section>
   );
 }
 
-function BulletList({ items, dot }: { items: string[]; dot: string }) {
+function BulletList({ items }: { items: string[] }) {
   return (
-    <ul className="list-none">
+    <ul className="list-none space-y-[9px]">
       {items.map((t, i) => (
         <li
           key={i}
-          className={`text-[14.5px] leading-[1.62] text-prose pl-[20px] relative mb-[10px] last:mb-0 before:content-[''] before:absolute before:left-[1px] before:top-[8px] before:w-[6px] before:h-[6px] before:rounded-full ${dot} ${
-            isDevanagari(t) ? "dev" : ""
+          className={`font-serif text-[16px] leading-[1.6] text-prose pl-[18px] relative before:content-[''] before:absolute before:left-[2px] before:top-[0.72em] before:w-[5px] before:h-[1.5px] before:rounded-full before:bg-faint ${
+            isDevanagari(t) ? "dev text-[15px]" : ""
           }`}
         >
           {t}

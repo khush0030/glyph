@@ -12,6 +12,7 @@ import { useMeetingScheduler } from "./lib/useMeetingScheduler";
 import { useRecordingController } from "./lib/useRecordingController";
 import { useSettings } from "./lib/useSettings";
 import { useTheme } from "./lib/useTheme";
+import { useTray } from "./lib/useTray";
 
 export type Page = "dashboard" | "calendar" | "notes" | "meeting" | "settings";
 
@@ -117,10 +118,52 @@ export default function App() {
     setPage("meeting");
   }
 
+  // Menu-bar item: mirror state, route its clicks.
+  useTray({
+    recording: rec.recording,
+    transcribing: rec.transcribing,
+    elapsed: rec.elapsed,
+    onToggleRecord: () => {
+      if (rec.recording) rec.stop();
+      else if (!rec.transcribing) openMeeting(true);
+    },
+    onSettings: () => setPage("settings"),
+  });
+
+  // Keyboard shortcuts: ⌘1–3 pages, ⌘, settings, ⌘N new note, ⇧⌘R start/stop.
+  const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  shortcutRef.current = (e: KeyboardEvent) => {
+    if (!e.metaKey || showOnboarding) return;
+    const k = e.key.toLowerCase();
+    const go = (p: Page) => {
+      e.preventDefault();
+      setPage(p);
+    };
+    if (k === "1") go("dashboard");
+    else if (k === "2") go("calendar");
+    else if (k === "3") go("notes");
+    else if (k === ",") go("settings");
+    else if (k === "n" && !e.shiftKey) {
+      e.preventDefault();
+      openMeeting(false);
+    } else if (k === "r" && e.shiftKey) {
+      e.preventDefault();
+      if (rec.recording) rec.stop();
+      else if (!rec.transcribing) openMeeting(true);
+    }
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => shortcutRef.current(e);
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, []);
+
   if (showOnboarding) return <Onboarding onDone={finishOnboarding} />;
 
+  const viewingActive = page === "meeting" && meetingNoteId === rec.activeNoteId;
+
   return (
-    <div className="grid grid-cols-[230px_1fr] h-screen">
+    <div className="grid grid-cols-[224px_1fr] h-screen">
       <Sidebar
         page={page}
         onNavigate={setPage}
@@ -128,9 +171,11 @@ export default function App() {
         recordingActive={rec.recording || rec.transcribing}
         onReturnToRecording={viewActiveRecording}
       />
-      <main className="overflow-y-auto h-screen">
-        <RecordingBar ctl={rec} onView={viewActiveRecording} />
-        <div className="px-10 pt-[34px] pb-16 max-w-[1000px] mx-auto">
+      <main className="relative overflow-y-auto h-screen bg-bg">
+        {/* Overlay title bar: a draggable strip across the top of the pane. */}
+        <div data-tauri-drag-region className="drag sticky top-0 z-20 h-[28px] -mb-[28px] bg-gradient-to-b from-bg via-bg/80 to-transparent" />
+        {!viewingActive && <RecordingBar ctl={rec} onView={viewActiveRecording} />}
+        <div className={`px-12 pt-[56px] pb-20 mx-auto ${page === "meeting" ? "max-w-[800px]" : "max-w-[880px]"}`}>
           {page === "dashboard" && (
             <Dashboard
               onNavigate={setPage}
@@ -151,6 +196,8 @@ export default function App() {
               isRecording={rec.activeNoteId === meetingNoteId && rec.recording}
               transcribing={rec.activeNoteId === meetingNoteId && rec.transcribing}
               elapsed={rec.elapsed}
+              level={rec.level}
+              reconnecting={rec.phase === "reconnecting"}
               statusMsg={rec.statusMsg}
               recError={rec.error}
               finishedToken={rec.finishedToken}

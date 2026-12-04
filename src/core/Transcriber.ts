@@ -1,5 +1,5 @@
 // Transcriber — PCM → segments. Cloud: Sarvam AI Saaras batch STT (M2).
-// Local: Whisper (Private Mode, M8). Always language = multi; never translate.
+// Local (default): Whisper translate + as-spoken passes. Source language = auto; text is English, original_text kept.
 
 export interface Segment {
   text: string;

@@ -1,15 +1,30 @@
-// Glyph brand mark — the dark indigo gradient square + lime ring + wordmark,
-// matching design/glyph-logo.svg and the mockup .brand block.
-export default function Brand() {
+// Glyph brand mark: the indigo square + lime ring from design/glyph-logo.svg,
+// drawn smaller and paired with a serif wordmark so it sits quietly in chrome.
+export function BrandMark({ size = 20 }: { size?: number }) {
   return (
-    <div className="flex items-center gap-[10px] px-2 pt-[2px] pb-[26px]">
-      <div
-        className="w-[30px] h-[30px] rounded-[9px] grid place-items-center shrink-0"
-        style={{ background: "linear-gradient(150deg,#241C45,#48368E)" }}
-      >
-        <div className="w-[15px] h-[15px] rounded-full border-[2.5px] border-lime" />
-      </div>
-      <h1 className="text-[19px] font-extrabold tracking-[-0.6px]">glyph</h1>
+    <span
+      className="grid place-items-center shrink-0 shadow-[inset_0_0_0_0.5px_rgba(255,255,255,.12)]"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.3,
+        background: "linear-gradient(150deg,#241C45,#48368E)",
+      }}
+      aria-hidden
+    >
+      <span
+        className="rounded-full border-lime"
+        style={{ width: size * 0.5, height: size * 0.5, borderWidth: Math.max(1.5, size * 0.08) }}
+      />
+    </span>
+  );
+}
+
+export default function Brand({ size = 20 }: { size?: number }) {
+  return (
+    <div className="flex items-center gap-[8px]">
+      <BrandMark size={size} />
+      <span className="font-serif text-[17px] font-medium tracking-[-0.01em] text-ink">Glyph</span>
     </div>
   );
 }
