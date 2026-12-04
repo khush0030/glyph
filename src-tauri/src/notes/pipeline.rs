@@ -113,7 +113,8 @@ fn share_deva(s: &str) -> f32 {
     d as f32 / (d + l).max(1) as f32
 }
 
-/// A proofread chunk must keep roughly the same lines, length and script.
+/// A proofread chunk must keep the same lines, a plausible length, and come
+/// out as English (Latin script).
 pub fn check_proofread(input: &str, output: &str) -> Result<(), String> {
     let (li, lo) = (input.lines().count(), output.lines().filter(|l| !l.trim().is_empty()).count());
     if lo == 0 {
@@ -122,16 +123,14 @@ pub fn check_proofread(input: &str, output: &str) -> Result<(), String> {
     if (lo as f32) < li as f32 * 0.7 || (lo as f32) > li as f32 * 1.3 + 1.0 {
         return Err(format!("line count {li} -> {lo}"));
     }
+    // Hindi to English changes length, so the band is wide; it still catches
+    // summarising (too short) and rambling (too long).
     let (ci, co) = (input.chars().count() as f32, output.chars().count() as f32);
-    if co < ci * 0.6 || co > ci * 1.35 + 20.0 {
+    if co < ci * 0.5 || co > ci * 1.8 + 20.0 {
         return Err(format!("length {ci} -> {co}"));
     }
-    let (di, dout) = (share_deva(input), share_deva(output));
-    if di >= 0.2 && dout < di * 0.7 {
-        return Err("Devanagari dropped (translated/transliterated)".into());
-    }
-    if di < 0.05 && dout > 0.15 {
-        return Err("Latin text turned into Devanagari".into());
+    if share_deva(output) > 0.05 {
+        return Err("output is not English".into());
     }
     Ok(())
 }
@@ -188,7 +187,8 @@ async fn summarize<B: ChatBackend>(
 ) -> Result<GeneratedNote, NotesError> {
     let system = prompt::notes_prompt(lang, detailed);
     let schema = prompt::notes_schema();
-    let base_user = prompt::notes_user_message(body, scratch, digest);
+    let negated = prompt::negated_lines(body);
+    let base_user = prompt::notes_user_message(body, scratch, digest, &negated);
     let mut user = base_user.clone();
     let mut best: Option<GeneratedNote> = None;
     for attempt in 0..2 {
@@ -203,7 +203,12 @@ async fn summarize<B: ChatBackend>(
         match parse_json_reply(&raw) {
             Ok(v) => {
                 let note = parse_notes(&v);
-                let problems = validate(&note, lang, scratch);
+                let mut problems = validate(&note, scratch);
+                // Check the notes kept negations and who-does-what. Only on
+                // the first attempt (one retry in total).
+                if problems.is_empty() && attempt == 0 {
+                    problems = verify(backend, body, &note).await;
+                }
                 if problems.is_empty() {
                     return Ok(note);
                 }
@@ -254,7 +259,7 @@ const GENERIC_OPENERS: &[&str] = &[
 ];
 
 /// Problems worth one retry. Empty = accept.
-pub fn validate(note: &GeneratedNote, lang: NotesLanguage, scratch: &str) -> Vec<String> {
+pub fn validate(note: &GeneratedNote, scratch: &str) -> Vec<String> {
     let mut p = Vec::new();
     let summary = note.summary.trim();
     if summary.chars().count() < 20 {
@@ -265,19 +270,11 @@ pub fn validate(note: &GeneratedNote, lang: NotesLanguage, scratch: &str) -> Vec
         p.push("The summary starts with a generic opener; start with who did what and the outcome.".into());
     }
     let all_text = note_text(note);
-    let d = share_deva(&all_text);
-    match lang {
-        NotesLanguage::Hindi if d < 0.3 => {
-            p.push("The meeting was in Hindi; write the notes in Hindi (Devanagari), do not translate to English.".into())
-        }
-        NotesLanguage::English | NotesLanguage::Hinglish if d > 0.3 => {
-            p.push("Write the notes in Latin script, as the meeting was spoken.".into())
-        }
-        NotesLanguage::Hinglish if !looks_hinglish(&all_text) => p.push(
-            "The meeting was in Hinglish; write the notes in the same Hindi-English mix in Latin script, not pure English."
-                .into(),
-        ),
-        _ => {}
+    let bare = strip_quoted(&all_text);
+    if share_deva(&bare) > 0.02 {
+        p.push("Write the notes in English. Devanagari may appear only inside quotes with an English gloss.".into());
+    } else if prompt::detect_language(&bare) != NotesLanguage::English {
+        p.push("Write the notes in English, not Hinglish; quote a Hindi term only when needed, with an English gloss.".into());
     }
     if ["<who>", "<topic>", "<did what>", "<next step"].iter().any(|t| all_text.contains(t)) {
         p.push("You copied a <...> template; replace it with facts from this transcript.".into());
@@ -292,8 +289,44 @@ pub fn validate(note: &GeneratedNote, lang: NotesLanguage, scratch: &str) -> Vec
     p
 }
 
-fn looks_hinglish(s: &str) -> bool {
-    prompt::detect_language(s) != NotesLanguage::English
+/// Text with quoted spans removed ("…", “…”, '…' with 2+ chars).
+pub fn strip_quoted(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut close: Option<char> = None;
+    for c in s.chars() {
+        match close {
+            Some(e) if c == e => close = None,
+            Some(_) => {}
+            None if c == '"' => close = Some('"'),
+            None if c == '“' => close = Some('”'),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Pass 2b: ask the model whether the notes flip a negation or a person.
+/// Returns retry problems; any failure here is ignored (best effort).
+async fn verify<B: ChatBackend>(backend: &B, body: &str, note: &GeneratedNote) -> Vec<String> {
+    let schema = prompt::verify_schema();
+    let user = format!("TRANSCRIPT:\n{}\n\nNOTES:\n{}", body.trim(), note_text(note));
+    let req = ChatRequest { system: prompt::VERIFY_PROMPT, user: &user, schema: Some(&schema), temperature: 0.0, max_tokens: 1_200 };
+    let Ok(raw) = backend.chat(&req).await else { return vec![] };
+    let Ok(v) = parse_json_reply(&raw) else { return vec![] };
+    v.get("issues")
+        .and_then(|i| i.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    let item = x.get("item")?.as_str()?.trim();
+                    let prob = x.get("problem")?.as_str()?.trim();
+                    (!item.is_empty() && !prob.is_empty())
+                        .then(|| format!("Meaning error in \"{item}\": {prob}"))
+                })
+                .take(8)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn note_text(n: &GeneratedNote) -> String {
@@ -363,7 +396,13 @@ pub fn repair(note: &mut GeneratedNote, transcript: &str, scratch: &str) {
                 .filter(|p| p.chars().count() >= 2 && *p != "and")
                 .any(|p| source.contains(p))
         });
-        a.due_hint = clean_field(a.due_hint.take());
+        // Filler deadlines a model adds by default ("immediately") are kept
+        // only when the transcript/scratch actually says so.
+        a.due_hint = clean_field(a.due_hint.take()).filter(|d| {
+            let d = d.to_lowercase();
+            !matches!(d.as_str(), "immediately" | "asap" | "now" | "soon" | "right away")
+                || source.contains(d.as_str())
+        });
     }
     note.action_items.retain(|a| !a.text.is_empty());
     dedupe_actions(&mut note.action_items);
@@ -441,13 +480,16 @@ mod tests {
     }
 
     #[test]
-    fn validate_flags_generic_translation_and_scratch() {
+    fn validate_flags_generic_language_and_scratch() {
         let n = note("The meeting focused on growth plans and other topics.");
-        let p = validate(&n, NotesLanguage::Hindi, "Rocking Deals - Financial");
-        assert_eq!(p.len(), 3, "{p:?}");
-        let mut ok = note("राहुल ने बताया कि कोटेशन शुक्रवार तक भेजेंगे, और rocking deals पर financial check होगा।");
-        ok.key_points.push("Financial: rocking deals की जांच".into());
-        assert!(validate(&ok, NotesLanguage::Hindi, "Rocking Deals - Financial").is_empty());
+        assert_eq!(validate(&n, "Rocking Deals - Financial").len(), 2);
+        let hindi = note("राहुल ने बताया कि कोटेशन शुक्रवार तक भेजेंगे।");
+        assert!(validate(&hindi, "").iter().any(|p| p.contains("English")));
+        let hinglish = note("Rahul bola ki quote Friday tak bhej dega, abhi kuch nahi hua hai aur sab log wait kar rahe hain");
+        assert!(validate(&hinglish, "").iter().any(|p| p.contains("English")));
+        let mut ok = note("Rahul will send the quote by Friday; the \"jugaad\" (workaround) for \"कोटेशन\" stays.");
+        ok.key_points.push("Financial: check whether it is a rocking deal".into());
+        assert!(validate(&ok, "Rocking Deals - Financial").is_empty(), "{:?}", validate(&ok, "Rocking Deals - Financial"));
     }
 
     #[test]
@@ -477,8 +519,8 @@ mod tests {
 
     #[test]
     fn proofread_guard() {
-        assert!(check_proofread("हाँ सर बोलिए।\nठीक है।", "हाँ, सर, बोलिए।\nठीक है।").is_ok());
-        assert!(check_proofread("हाँ सर बोलिए।\nठीक है।", "Yes sir, tell me.\nOkay.").is_err());
+        assert!(check_proofread("हाँ सर बोलिए।\nठीक है।", "Yes sir, go ahead.\nOkay.").is_ok());
+        assert!(check_proofread("हाँ सर बोलिए।\nठीक है।", "हाँ, सर, बोलिए।\nठीक है।").is_err());
         assert!(check_proofread("a\nb\nc\nd", "a b c d").is_err());
     }
 

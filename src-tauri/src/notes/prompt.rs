@@ -8,8 +8,8 @@ use serde_json::{json, Value};
 
 use crate::transcript::script_counts;
 
-/// Which language/script the notes are written in, decided from the
-/// transcript itself so the notes match what was spoken (no translation).
+/// The language the meeting was spoken in (detected from the transcript).
+/// Notes are always written in English; this only picks extra rendering rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotesLanguage {
     English,
@@ -20,11 +20,11 @@ pub enum NotesLanguage {
 }
 
 impl NotesLanguage {
-    pub fn instruction(self) -> &'static str {
+    /// Extra rendering rule for the notes, given the language spoken.
+    pub fn source_rule(self) -> &'static str {
         match self {
-            NotesLanguage::English => "English, as spoken in the meeting",
-            NotesLanguage::Hinglish => "Hinglish written in Latin script, the same Hindi-English mix the speakers used (e.g. 'Rahul Friday tak quote bhejega'). Do NOT convert it to pure English and do NOT use Devanagari",
-            NotesLanguage::Hindi => "Hindi in Devanagari script, as spoken. Keep English words, names, brands and numbers exactly as the speakers said them. Do NOT translate into English",
+            NotesLanguage::English => "",
+            NotesLanguage::Hinglish | NotesLanguage::Hindi => HINDI_FIDELITY,
         }
     }
 }
@@ -70,12 +70,12 @@ pub fn detect_language(transcript: &str) -> NotesLanguage {
 
 // ---- pass 1: proofread ------------------------------------------------------
 
-pub const PROOFREAD_PROMPT: &str = "You proofread one chunk of a speech-to-text meeting transcript. Speakers mix Hindi and English freely.
+pub const PROOFREAD_PROMPT: &str = "You proofread one chunk of a speech-to-text meeting transcript. The transcript should be clean English (the original speech is stored separately).
 
 Rules:
 1. Output the SAME lines in the SAME order, one output line per input line. Keep any 'Speaker N:' prefix exactly.
 2. Fix obvious recognition errors, spelling and punctuation using context. Remove filler sounds (um, uh, hmm) and stutters.
-3. Keep every line in the language AND script it is written in. Devanagari stays Devanagari, Latin stays Latin. Never translate, never transliterate.
+3. If a line is still in Hindi or Hinglish, render its meaning in natural English. Keep every negation (नहीं / nahi / mat = NOT) and keep who does what (मैं / main = I, आप / aap = you, वो / woh = he/she/they, हम / apan = we). Keep names, places, numbers and product terms as said.
 4. Never summarise, add, reorder or drop information. If a line is garbled and you cannot tell what was said, copy it unchanged.
 5. Output only the transcript lines. No preamble, no notes, no code fences.";
 
@@ -84,16 +84,27 @@ Rules:
 pub const CONDENSE_PROMPT: &str = "You condense one part of a long meeting transcript into dense notes for a later summariser.
 
 Write short bullet lines ('- ...') covering every concrete fact: topics, numbers, amounts, dates, names, proposals, objections, agreements, and every commitment or request with who will do it and by when (quote the person's name exactly as said). Skip greetings, mic checks and small talk. Never invent anything.
-Write in the same language and script the transcript uses; do not translate. Output only the bullet lines.";
+Write in English. Output only the bullet lines.";
 
 // ---- pass 2: notes ----------------------------------------------------------
+
+/// Appended when the meeting was in Hindi/Hinglish: the English rendering
+/// must keep negation and who-does-what (a real call had "मैं तो नहीं
+/// रुकूंगा" turned into "he will stay").
+const HINDI_FIDELITY: &str = "
+
+MEANING FIDELITY (this meeting was in Hindi/Hinglish): render meaning, not word order.
+- Keep every negation. नहीं / नही / मत / ना / nahi / mat flip the meaning: \"मैं तो नहीं रुकूंगा\" = \"I will NOT stay\"; \"woh nahi aayega\" = \"he will NOT come\".
+- Keep who does what. मैं / main = the speaker, आप / aap / tum = the listener, वो / woh = a third person, अपन / hum = we. Do not move an action to a different person.
+- Questions stay questions (क्या / kya / ...?): do not turn \"9 बजे?\" into a decision.
+- If you cannot tell who said or will do something, leave the owner out rather than guess.";
 
 const NOTES_PROMPT: &str = "You write meeting notes for a busy person who was in the meeting, from a speech-to-text transcript plus their own scratch notes. The notes must tell them exactly what happened and what happens next.
 
 Return ONE JSON object and nothing else:
 {\"summary\": string, \"key_points\": [string], \"decisions\": [string], \"open_questions\": [string], \"action_items\": [{\"text\": string, \"assignee\": string, \"due_hint\": string}]}
 
-LANGUAGE: write every field in {LANGUAGE}. Keep names, numbers, amounts and product terms exactly as spoken. Everything you write must come from THIS transcript and scratch notes; the <...> shapes below are templates, never content.
+LANGUAGE: write every field in clear English, whatever language the meeting was in (the transcript itself is kept separately, as spoken). Keep names, places, numbers, amounts and product terms exactly as said. A Hindi term may appear in quotes with a short English gloss when its meaning matters (e.g. \"jugaad\" (workaround)). No Devanagari outside such quotes.{SOURCE_RULE} Everything you write must come from THIS transcript and scratch notes; the <...> shapes below are templates, never content.
 
 summary: {SUMMARY_LEN} Say what actually happened: who was involved (names if said), the concrete subject, and where it landed (outcome, agreement, or next step). Use the specific nouns and numbers from the meeting.
   Bad: \"The meeting focused on reviewing the report and discussing growth.\"
@@ -128,22 +139,66 @@ pub fn notes_prompt(lang: NotesLanguage, detailed: bool) -> String {
         )
     };
     NOTES_PROMPT
-        .replace("{LANGUAGE}", lang.instruction())
+        .replace("{SOURCE_RULE}", lang.source_rule())
         .replace("{SUMMARY_LEN}", summary_len)
         .replace("{KP_LEN}", kp_len)
 }
 
-pub fn notes_user_message(transcript: &str, scratch: &str, digest: bool) -> String {
+pub fn notes_user_message(transcript: &str, scratch: &str, digest: bool, negated: &[String]) -> String {
     let label = if digest {
         "TRANSCRIPT DIGEST (condensed from a long meeting, in order)"
     } else {
         "TRANSCRIPT"
     };
+    let neg = if negated.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\nNEGATED STATEMENTS (these lines say something is NOT so / will NOT happen; keep them negative in the English notes):\n{}",
+            negated.join("\n")
+        )
+    };
     format!(
-        "{label}:\n{}\n\nSCRATCH NOTES (typed by the user during the meeting, high priority):\n{}\n\nReturn the JSON object now.",
+        "{label}:\n{}{neg}\n\nSCRATCH NOTES (typed by the user during the meeting, high priority):\n{}\n\nReturn the JSON object now.",
         if transcript.trim().is_empty() { "(none)" } else { transcript.trim() },
         if scratch.trim().is_empty() { "(none)" } else { scratch.trim() },
     )
+}
+
+const NEGATIONS: &[&str] = &["नहीं", "नही", "मत", "ना", "न", "nahi", "nahin", "nai", "mat", "not", "don't", "won't", "can't", "no"];
+
+/// Transcript lines that contain a negation, any language (max 40), shown to the model so
+/// the English notes keep them negative.
+pub fn negated_lines(transcript: &str) -> Vec<String> {
+    transcript
+        .lines()
+        .filter(|l| {
+            l.split(|c: char| !c.is_alphanumeric() && c != '\'' && !('\u{0900}'..='\u{097F}').contains(&c))
+                .any(|w| NEGATIONS.contains(&w.to_lowercase().as_str()))
+        })
+        .take(40)
+        .map(|l| l.trim().to_string())
+        .collect()
+}
+
+/// Pass 2b: check the English notes against
+/// the transcript for flipped negations and swapped people.
+pub const VERIFY_PROMPT: &str = "You check English meeting notes against the meeting transcript. Find ONLY these errors:
+1. a negation that was lost or added (transcript says someone will NOT do something, notes say they will, or the reverse);
+2. an action or statement attributed to the wrong person;
+3. a question or proposal written as a settled decision.
+Return ONE JSON object: {\"issues\": [{\"item\": \"the exact notes line\", \"problem\": \"what the transcript actually says, in English\"}]}. Return {\"issues\": []} when there are none. Do not report style, missing detail or anything else.";
+
+pub fn verify_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "issues": { "type": "array", "items": { "type": "object",
+                "properties": { "item": { "type": "string" }, "problem": { "type": "string" } },
+                "required": ["item", "problem"] } }
+        },
+        "required": ["issues"]
+    })
 }
 
 /// JSON schema for the notes object (used as tool parameters for OpenAI-style
@@ -195,7 +250,7 @@ mod tests {
         for d in [true, false] {
             let p = notes_prompt(NotesLanguage::Hinglish, d);
             assert!(!p.contains('{') || p.contains("{\"summary\""));
-            assert!(!p.contains("{LANGUAGE}") && !p.contains("{KP_LEN}"));
+            assert!(!p.contains("{SOURCE_RULE}") && !p.contains("{KP_LEN}"));
         }
     }
 }

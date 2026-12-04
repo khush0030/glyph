@@ -24,7 +24,7 @@ The React UI depends ONLY on these, never on a concrete implementation. Cloud vs
 
 ## Hard rules
 1. **Keys live in the macOS Keychain only** — never in the repo, never in plaintext config. Sarvam/Google tokens all go through Keychain.
-2. **Do not translate transcribed text.** Every line stays in the language spoken. The note-gen prompt enforces this. Translation is a future opt-in feature.
+2. **Transcripts and notes are always English; the original speech text is kept.** The STT engines output English (the original-language text is stored separately and never altered). Notes are generated from the English transcript and must keep negations and who-does-what exactly (checked in `notes/pipeline.rs`).
 3. **Always run STT with language = multi / auto.** Never force `hi` or `en`.
 4. **Spike the risky thing first.** The Swift audio sidecar is ~80% of the project risk. M1 proves it before any UI polish or note-gen.
 5. **Two record triggers, one pipeline.** Manual ("Start recording" button) and calendar-driven (auto / ask-first) both feed the same capture → transcribe → notes flow. Build manual first; calendar is a later trigger on top.

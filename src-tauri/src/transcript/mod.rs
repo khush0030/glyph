@@ -14,8 +14,8 @@
 //! - speaker labels numbered by the STT's internal ids (renumbered by first
 //!   appearance, dropped when only one speaker remains).
 //!
-//! It never translates or transliterates: each line keeps its words and
-//! script; only noise is removed.
+//! It never rewrites words: only noise is removed. Turning any leftover
+//! Hindi into English is pass 1's job (notes/pipeline.rs).
 
 use crate::whisper::Seg;
 
@@ -205,14 +205,12 @@ fn clock_ms(s: &str) -> i64 {
 
 // ---- line-level scrubbing -------------------------------------------------
 
+/// Letters outside Latin and Devanagari are STT noise in a Hindi/English
+/// meeting (Cyrillic "тысяч", CJK "東", Arabic, Hangul …). Devanagari is kept
+/// so an engine that falls back to it loses nothing; pass 1 renders it into
+/// English.
 fn is_foreign_script(c: char) -> bool {
-    matches!(c as u32,
-        0x0400..=0x052F      // Cyrillic
-        | 0x3040..=0x30FF    // Hiragana / Katakana
-        | 0x3400..=0x9FFF    // CJK
-        | 0xAC00..=0xD7AF    // Hangul
-        | 0x0E00..=0x0E7F    // Thai
-    )
+    c.is_alphabetic() && !c.is_ascii_alphabetic() && !('\u{0900}'..='\u{097F}').contains(&c) && !matches!(c as u32, 0x00C0..=0x024F)
 }
 
 /// Remove stray-script tokens, collapse in-line repetition loops, and tidy
