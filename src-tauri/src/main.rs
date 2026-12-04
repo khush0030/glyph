@@ -16,6 +16,7 @@ mod notes;
 mod prompt;
 mod stt;
 mod store;
+mod transcript;
 mod whisper;
 mod window;
 
