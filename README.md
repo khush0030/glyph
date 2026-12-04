@@ -39,13 +39,8 @@ leaves the device.
 1. Download the latest **`Glyph_x.y.z_aarch64.dmg`** from the
    **[Releases page](https://github.com/khush0030/glyph/releases/latest)**.
 2. Open the `.dmg` and drag **Glyph** into **Applications**.
-3. **First launch — important.** The app isn't notarized by Apple yet, so macOS
-   will block it the first time. Do **one** of these:
-   - **Right-click** `Glyph.app` → **Open** → **Open** in the dialog, **or**
-   - run this once in Terminal to clear the quarantine flag:
-     ```bash
-     xattr -dr com.apple.quarantine /Applications/Glyph.app
-     ```
+3. Open Glyph. Builds are signed with our Developer ID and notarized by Apple,
+   so it opens normally with no Gatekeeper warning.
 4. Continue to [First-run setup](#first-run-setup).
 
 There is no installer/auto-update yet — to upgrade, download the newer `.dmg`
@@ -174,7 +169,20 @@ pnpm tauri dev
 `scripts/rebuild-install.sh` builds the release, copies `Glyph.app` to
 `/Applications`, and produces a drag-install `.dmg` under
 `src-tauri/target/release/bundle/dmg/`. First Rust build is slow (it compiles
-whisper.cpp); later builds are incremental.
+whisper.cpp, needs `cmake`); later builds are incremental.
+
+**Signing and notarization (default).** The script signs the app, its audiocap
+sidecar and the `.dmg` with `Developer ID Application: Khush Mutha (K9GRC3HUFG)`,
+then notarizes and staples both with Apple. One-time setup on each build Mac:
+
+```bash
+# needs the Developer ID cert in the login keychain, plus an app-specific
+# password from appleid.apple.com → Sign-In and Security
+xcrun notarytool store-credentials notary --team-id K9GRC3HUFG
+```
+
+No cert? Build ad-hoc instead: `GLYPH_ADHOC=1 ./scripts/rebuild-install.sh`
+(that build needs the quarantine workaround in Troubleshooting).
 
 **Tests:**
 
@@ -247,8 +255,9 @@ glyph/
 
 ## Troubleshooting
 
-- **"Glyph is damaged / can't be opened"** — Gatekeeper on the unsigned app. Run
-  `xattr -dr com.apple.quarantine /Applications/Glyph.app`, or right-click → Open.
+- **"Glyph is damaged / can't be opened"** — you have an old unsigned or ad-hoc
+  build. Download the latest notarized `.dmg`, or for a local ad-hoc build run
+  `xattr -dr com.apple.quarantine /Applications/Glyph.app`.
 - **"Couldn't generate notes" / API errors** — check `OPENAI_API_KEY` in
   `~/Library/Application Support/ai.oltaflock.glyph/.env`, then restart Glyph.
 - **Transcript looks wrong (English for a Hindi meeting, repeated lines)** — set

@@ -18,13 +18,14 @@ mkdir -p "$root/src-tauri/binaries"
 dest="$root/src-tauri/binaries/audiocap-$triple"
 cp ".build/release/audiocap" "$dest"
 
-# Sign ad-hoc with the hardened runtime + audio-input entitlement so the sidecar
-# can open the mic / system-audio tap when the bundled app runs under hardened
-# runtime (M9). No Developer ID needed for this Mac; notarization is out of
-# scope until a signing identity exists.
-codesign --force --options runtime \
+# Sign with the hardened runtime + audio-input entitlement so the sidecar can
+# open the mic / system-audio tap under the hardened runtime (M9). Uses the
+# Developer ID when present (needed for notarized builds), ad-hoc otherwise.
+sign_id="${GLYPH_SIGN_ID:-Developer ID Application: Khush Mutha (K9GRC3HUFG)}"
+security find-identity -v -p codesigning | grep -qF "$sign_id" || sign_id="-"
+codesign --force --timestamp --options runtime \
   --entitlements "$here/audiocap.entitlements" \
-  --sign - "$dest"
+  --sign "$sign_id" "$dest"
 codesign --verify --verbose=2 "$dest"
 
 echo "installed + signed → src-tauri/binaries/audiocap-$triple"
