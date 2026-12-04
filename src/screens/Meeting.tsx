@@ -209,7 +209,7 @@ export default function Meeting({
                 {statusMsg || "Transcribing on this Mac…"}
               </span>
             ) : recError ? (
-              <span className="text-rec">Couldn’t start recording: {recError}</span>
+              <span className="text-rec">{recError}</span>
             ) : note?.audioPath ? (
               <>Saved · audio on this Mac</>
             ) : (

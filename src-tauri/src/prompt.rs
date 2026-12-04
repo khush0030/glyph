@@ -126,20 +126,26 @@ pub fn hide(app: &AppHandle, start_cooldown: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Top-right of the monitor under the cursor (falls back to the primary one).
+/// Top-right of the monitor under the cursor (falls back to the window's
+/// current / the primary monitor). The size comes from the window's *logical*
+/// size times the target monitor's scale: `outer_size()` is in the current
+/// monitor's scale, so moving between a Retina and a 1x display pushed the
+/// card partly off-screen.
 fn position_top_right(app: &AppHandle, win: &WebviewWindow) -> Result<(), String> {
-    let monitor = app
-        .cursor_position()
-        .ok()
-        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
-        .or_else(|| win.primary_monitor().ok().flatten())
-        .ok_or_else(|| "no monitor".to_string())?;
+    let monitor =
+        crate::window::target_monitor(app, win).ok_or_else(|| "no monitor".to_string())?;
     let scale = monitor.scale_factor();
-    let size = win.outer_size().map_err(|e| e.to_string())?;
-    let origin = monitor.position();
-    let extent = monitor.size();
-    let x = origin.x + extent.width as i32 - size.width as i32 - (MARGIN_RIGHT * scale) as i32;
-    let y = origin.y + (MARGIN_TOP * scale) as i32;
+    let logical = win
+        .outer_size()
+        .map_err(|e| e.to_string())?
+        .to_logical::<f64>(win.scale_factor().map_err(|e| e.to_string())?);
+    let (x, y) = crate::window::top_right_in(
+        crate::window::rect_of(&monitor),
+        (logical.width * scale) as u32,
+        (logical.height * scale) as u32,
+        (MARGIN_RIGHT * scale) as u32,
+        (MARGIN_TOP * scale) as u32,
+    );
     win.set_position(PhysicalPosition::new(x, y))
         .map_err(|e| e.to_string())
 }
@@ -188,13 +194,10 @@ pub fn prompt_record(app: AppHandle, payload: PromptPayload) -> Result<(), Strin
     hide(&app, false)?;
     app.emit_to(MAIN_LABEL, events::PROMPT_RECORD, payload)
         .map_err(|e| e.to_string())?;
-    if let Some(main) = app.get_webview_window(MAIN_LABEL) {
-        main.show().map_err(|e| e.to_string())?;
-        main.unminimize().map_err(|e| e.to_string())?;
-        main.set_focus().map_err(|e| e.to_string())?;
-    } else {
-        tracing::warn!("main window missing on prompt_record");
-    }
+    // Focus failures are logged, not returned: the record event was already
+    // delivered, and an error here made the popup re-show its card (a second
+    // Record click would then start a duplicate note).
+    crate::window::present_main(&app);
     Ok(())
 }
 

@@ -13,6 +13,18 @@ import AVFoundation
 //
 // Status / level / error lines are JSON on stderr.
 
+// Orphan guard: if Glyph dies (crash, force quit) we get reparented to launchd
+// (ppid 1). Exit instead of holding the mic / process tap open forever, which
+// also blocked the next launch's recording.
+let parentAtLaunch = getppid()
+let orphanTimer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+orphanTimer.schedule(deadline: .now() + 2, repeating: 2)
+orphanTimer.setEventHandler {
+    let p = getppid()
+    if p == 1 || p != parentAtLaunch { exit(0) }
+}
+orphanTimer.resume()
+
 // One-shot / headless modes: handle before any audio engine setup.
 if CommandLine.arguments.contains("--check-perms") { Permissions.report() }
 if CommandLine.arguments.contains("--request-perms") { Permissions.request() }

@@ -15,14 +15,28 @@ export default function RecordingBar({
   ctl: RecordingController;
   onView: () => void;
 }) {
-  if (!ctl.recording && !ctl.transcribing) return null;
+  if (!ctl.recording && !ctl.transcribing) {
+    if (!ctl.notice) return null;
+    // Plain heads-up (e.g. the audio helper died and the audio was saved).
+    return (
+      <div role="status" className="flex items-center gap-3 px-5 py-[10px] bg-surface border-b border-line text-[13px]">
+        <span>{ctl.notice}</span>
+        <div className="flex-1" />
+        <button type="button" onClick={ctl.dismissNotice} className="font-semibold hover:opacity-80 px-2 py-1">
+          OK
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center gap-3 px-5 py-[10px] bg-rec text-white text-[13px] font-semibold shadow-card">
       {ctl.recording ? (
         <>
           <span className="w-2 h-2 rounded-full bg-white animate-pulse-dot shrink-0" />
-          <span>Recording {fmt(ctl.elapsed)}</span>
+          <span>
+            {ctl.phase === "reconnecting" ? "Reconnecting audio…" : "Recording"} {fmt(ctl.elapsed)}
+          </span>
           <span className="opacity-80 font-normal">· mic + system audio</span>
           <div className="flex-1" />
           <button

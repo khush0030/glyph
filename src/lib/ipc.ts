@@ -11,6 +11,8 @@ export const commands = {
   startRecording: (source: RecordMode, eventId?: string) =>
     invoke<string>("start_recording", { source, eventId }),
   stopRecording: () => invoke<string>("stop_recording"),
+  /** WAV path of a recording in progress (survives a webview reload), or null. */
+  recordingActive: () => invoke<string | null>("recording_active"),
   // Transcribe a finished recording WAV → segments. engine: "cloud" (Sarvam
   // batch STT, default) or "private" (local whisper.cpp).
   // language: undefined/"auto" = auto-detect, or "hi"/"en" to force.

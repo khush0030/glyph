@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
-use crate::audio::{self, AudioState};
+use crate::audio;
 use crate::calendar::{self, CalendarEvent};
 use crate::commands::Db;
 use crate::events;
@@ -203,8 +203,17 @@ fn spawn_loop(app: AppHandle) {
                     continue;
                 }
             };
-            if let Ok(mut g) = state.child.lock() {
-                *g = Some(child);
+            // A disable that ran between spawn and here already emptied the
+            // slot; don't park a child nobody will ever kill.
+            if state.generation.load(Ordering::SeqCst) != my_gen {
+                if let Err(e) = child.kill() {
+                    tracing::warn!("detect: kill stale sidecar failed: {e}");
+                }
+                break;
+            }
+            match state.child.lock() {
+                Ok(mut g) => *g = Some(child),
+                Err(e) => tracing::error!("detect: child mutex poisoned: {e}"),
             }
             tracing::info!("detect: sidecar running");
             let started = Instant::now();
@@ -304,14 +313,7 @@ async fn handle_line(app: &AppHandle, line: &str) {
     }
 }
 
-/// Whether a recording is currently in progress.
-fn is_recording(app: &AppHandle) -> bool {
-    app.state::<AudioState>()
-        .0
-        .lock()
-        .map(|g| g.is_some())
-        .unwrap_or(false)
-}
+use audio::is_recording;
 
 /// Shared by both triggers: join detection here and the calendar prompt in
 /// `prompt::show_prompt`.
