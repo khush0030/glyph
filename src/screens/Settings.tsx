@@ -5,6 +5,7 @@ import Credentials from "../components/Credentials";
 import CalendarSources from "../components/calendar/CalendarSources";
 import CalendarConnect from "../components/calendar/CalendarConnect";
 import ProcessingSettings from "../components/ProcessingSettings";
+import RememberedVoices from "../components/RememberedVoices";
 import { KeyIcon, MicIcon, SpeakerIcon } from "../components/Icons";
 import { commands } from "../lib/ipc";
 import { useSettings } from "../lib/useSettings";
@@ -167,6 +168,21 @@ export default function Settings() {
             </div>
           }
         />
+      </Card>
+      <SectionHead title="Voices" />
+      <Card>
+        <SRow
+          title="Remember voices"
+          desc="After you name a speaker once, recognise their voice in later recordings and name them automatically. Voice prints stay on this Mac."
+          control={
+            <Seg
+              options={["Off", "On"]}
+              value={idx(["off", "on"], values.voice_memory)}
+              onChange={(i) => set("voice_memory", ["off", "on"][i])}
+            />
+          }
+        />
+        <RememberedVoices />
       </Card>
       <SectionHead title="Appearance" />
       <Card>

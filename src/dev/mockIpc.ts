@@ -97,6 +97,10 @@ export function installMockIpc() {
         case "set_settings":
           Object.assign(settings, a.kv as Record<string, string>);
           return null;
+        case "list_voices":
+          return empty ? [] : [{ name: "Rahul Shah", samples: 3, updatedAt: now - 2 * H }];
+        case "delete_voice":
+          return null;
         case "list_notes":
           return empty ? [] : notes;
         case "list_deleted_notes":

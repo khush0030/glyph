@@ -20,6 +20,7 @@ mod stt;
 mod store;
 mod transcript;
 mod tray;
+mod voices;
 mod whisper;
 mod window;
 
@@ -112,6 +113,8 @@ fn main() {
             store::notes_cmds::save_segments,
             store::notes_cmds::save_generated,
             store::notes_cmds::set_speaker_name,
+            voices::list_voices,
+            voices::delete_voice,
             store::notes_cmds::add_action_item,
             store::notes_cmds::delete_action_item,
             store::notes_cmds::set_recording_result,

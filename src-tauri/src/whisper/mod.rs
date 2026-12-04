@@ -24,7 +24,7 @@ pub struct Seg {
 }
 
 /// Read our 16 kHz mono i16 WAV into the f32 samples whisper expects.
-fn read_wav_f32(path: &str) -> Result<Vec<f32>, String> {
+pub(crate) fn read_wav_f32(path: &str) -> Result<Vec<f32>, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     // Find the "data" chunk; fall back to the standard 44-byte header.
     let data_start = bytes
@@ -253,6 +253,9 @@ pub async fn transcribe_recording(
     // Google Meet names (from the Glyph Meet extension), after cleanup so
     // speaker numbering isn't redone.
     let segs = crate::transcript::meet::label_from_file(segs, &wav_path);
+    // Remembered voices: name speakers heard before (into names.json, never
+    // over Meet names) and remember Meet-named ones. Best effort, on device.
+    crate::voices::after_transcription(&app, &wav_path, &segs).await;
     let _ = app.emit(
         events::RECORDING_STATUS,
         serde_json::json!({"state":"transcribed","segments":segs.len()}),

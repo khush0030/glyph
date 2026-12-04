@@ -502,7 +502,7 @@ pub fn set_speaker_name(db: State<'_, Db>, note_id: String, label: String, name:
     if name.is_empty() {
         all.remove(&label);
     } else {
-        all.insert(label, name);
+        all.insert(label.clone(), name.clone());
     }
     let out = serde_json::json!({
         "summary": note.summary, "keyPoints": note.key_points, "decisions": note.decisions,
@@ -519,7 +519,16 @@ pub fn set_speaker_name(db: State<'_, Db>, note_id: String, label: String, name:
     .map_err(|e| e.to_string())?;
     tx.execute("UPDATE notes SET updated_at = ?2 WHERE id = ?1", params![note_id, now_ms()])
         .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    tx.commit().map_err(|e| e.to_string())?;
+    // Remember this voice under the name (voice memory, on device).
+    let audio: Option<String> = conn
+        .query_row("SELECT audio_path FROM notes WHERE id = ?1", params![note_id], |r| r.get(0))
+        .ok()
+        .flatten();
+    if let Some(wav) = audio {
+        crate::voices::on_rename(&conn, &wav, &label, &name);
+    }
+    Ok(())
 }
 
 /// A filesystem-safe slug from a meeting title (for PDF filenames).
