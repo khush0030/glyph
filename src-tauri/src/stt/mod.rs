@@ -456,20 +456,15 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore]
     async fn e2e_sarvam() {
-        let wav = std::env::var("GLYPH_TEST_WAV").expect("GLYPH_TEST_WAV");
         let key = crate::local::sarvam_key().expect("no Sarvam key");
-        let t = std::time::Instant::now();
-        let segs = transcribe_wav(None, &key, &wav, None).await.expect("Sarvam STT");
-        let segs = crate::transcript::clean_segments(segs);
-        println!("STT {:.1}s, {} segments", t.elapsed().as_secs_f32(), segs.len());
-        assert!(!segs.is_empty(), "no segments");
-        let text: String = segs
-            .iter()
-            .map(|s| {
-                println!("  [{}-{}] ({}) {}  | orig: {:?}", s.start_ms, s.end_ms, s.lang, s.text, s.original_text);
-                format!("[{}:{:02}–{}:{:02}] ({}) {}\n", s.start_ms / 60000, s.start_ms / 1000 % 60, s.end_ms / 60000, s.end_ms / 1000 % 60, s.lang, s.text)
-            })
-            .collect();
+        // GLYPH_TEST_TRANSCRIPT reuses a saved transcript (notes only, no STT).
+        let text = match std::env::var("GLYPH_TEST_TRANSCRIPT") {
+            Ok(p) => std::fs::read_to_string(p).expect("read transcript"),
+            Err(_) => stt_text(&key).await,
+        };
+        if let Ok(p) = std::env::var("GLYPH_TEST_SAVE") {
+            std::fs::write(p, &text).expect("save transcript");
+        }
         let backend = crate::notes::llm::OpenAiCompat::sarvam(key, "sarvam-105b".into());
         let t = std::time::Instant::now();
         let n = crate::notes::pipeline::generate(
@@ -482,5 +477,22 @@ mod tests {
         .expect("Sarvam notes");
         println!("NOTES {:.1}s\n{}", t.elapsed().as_secs_f32(), serde_json::to_string_pretty(&n).unwrap());
         assert!(!n.summary.trim().is_empty(), "empty summary");
+    }
+
+    async fn stt_text(key: &str) -> String {
+        let wav = std::env::var("GLYPH_TEST_WAV").expect("GLYPH_TEST_WAV");
+        let t = std::time::Instant::now();
+        let segs = transcribe_wav(None, key, &wav, None).await.expect("Sarvam STT");
+        let segs = crate::transcript::clean_segments(segs);
+        println!("STT {:.1}s, {} segments", t.elapsed().as_secs_f32(), segs.len());
+        assert!(!segs.is_empty(), "no segments");
+        let text: String = segs
+            .iter()
+            .map(|s| {
+                println!("  [{}-{}] ({}) {}  | orig: {:?}", s.start_ms, s.end_ms, s.lang, s.text, s.original_text);
+                format!("[{}:{:02}–{}:{:02}] ({}) {}\n", s.start_ms / 60000, s.start_ms / 1000 % 60, s.end_ms / 60000, s.end_ms / 1000 % 60, s.lang, s.text)
+            })
+            .collect();
+        text
     }
 }

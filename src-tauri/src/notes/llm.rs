@@ -49,6 +49,11 @@ pub struct OpenAiCompat {
     pub model: String,
     /// Extra top-level body fields (e.g. Sarvam's `reasoning_effort`).
     pub extra: Value,
+    /// Send the schema as a forced tool call. Off for Sarvam: sarvam-105b
+    /// thinks out loud inside forced tool arguments ("Wait, the transcript
+    /// says...", runs of tabs), garbling action items. It answers cleanly
+    /// in plain JSON when it has room to reason first.
+    pub force_tool: bool,
 }
 
 impl OpenAiCompat {
@@ -57,7 +62,8 @@ impl OpenAiCompat {
             url: "https://api.sarvam.ai/v1/chat/completions".into(),
             api_key: Some(api_key),
             model,
-            extra: json!({ "reasoning_effort": "low" }),
+            extra: json!({ "reasoning_effort": "medium" }),
+            force_tool: false,
         }
     }
 }
@@ -71,13 +77,15 @@ impl ChatBackend for OpenAiCompat {
         let mut body = json!({
             "model": self.model,
             "temperature": req.temperature,
-            "max_tokens": req.max_tokens,
+            // Reasoning tokens count against max_tokens on Sarvam; give the
+            // thinking its own headroom so the answer isn't cut off.
+            "max_tokens": req.max_tokens + if self.extra.get("reasoning_effort").is_some() { 10_000 } else { 0 },
             "messages": [
                 { "role": "system", "content": req.system },
                 { "role": "user", "content": req.user }
             ]
         });
-        if let Some(schema) = req.schema {
+        if let Some(schema) = req.schema.filter(|_| self.force_tool) {
             body["tools"] = json!([{
                 "type": "function",
                 "function": {
@@ -113,6 +121,9 @@ impl ChatBackend for OpenAiCompat {
             .ok_or_else(|| NotesError::Api("no choices in response".into()))?;
         // Prefer the forced tool call; fall back to content (some models answer
         // in plain JSON text even when a tool is forced).
+        if std::env::var("GLYPH_DEBUG_LLM").is_ok() {
+            eprintln!("RAW LLM: {msg}");
+        }
         if let Some(args) = msg
             .pointer("/tool_calls/0/function/arguments")
             .and_then(|a| a.as_str())
