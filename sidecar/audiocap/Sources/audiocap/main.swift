@@ -8,7 +8,10 @@ import AVFoundation
 //   audiocap --wav OUT [--seconds N]   write a WAV for listening (M1 validation)
 //   audiocap --check-perms         print {mic,screen} permission JSON, exit
 //   audiocap --request-perms       trigger OS permission prompts, then report
+//   audiocap --request-ax          trigger the Accessibility prompt, then report
 //   audiocap --detect              headless call detector (see Detect.swift)
+//   audiocap --speakers            Zoom/Teams speaker names via Accessibility (Speakers.swift)
+//   audiocap --dump-ax zoom|teams  print a meeting app's AX tree (calibration)
 //   flags: --no-system   capture mic only (skip the system-audio tap)
 //
 // Status / level / error lines are JSON on stderr.
@@ -28,7 +31,13 @@ orphanTimer.resume()
 // One-shot / headless modes: handle before any audio engine setup.
 if CommandLine.arguments.contains("--check-perms") { Permissions.report() }
 if CommandLine.arguments.contains("--request-perms") { Permissions.request() }
+if CommandLine.arguments.contains("--request-ax") { Permissions.requestAccessibility() }
 if CommandLine.arguments.contains("--detect") { Detect.run() }
+if CommandLine.arguments.contains("--speakers") { Speakers.run() }
+if let i = CommandLine.arguments.firstIndex(of: "--dump-ax") {
+    let a = CommandLine.arguments
+    Speakers.dump(i + 1 < a.count ? a[i + 1] : nil)
+}
 
 struct Args {
     var wavPath: String?

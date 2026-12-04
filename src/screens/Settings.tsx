@@ -155,7 +155,7 @@ export default function Settings() {
         />
         <SRow
           title="Permissions"
-          desc="Glyph needs the microphone for your voice and system audio for the other people on a call. Change these in System Settings."
+          desc="Glyph needs the microphone for your voice and system audio for the other people on a call. Accessibility is optional: it lets Glyph read who is speaking in Zoom and Teams. Change these in System Settings."
           control={
             <div className="flex gap-2">
               <Btn sm onClick={() => commands.openPrivacySettings("microphone")}>
@@ -163,6 +163,9 @@ export default function Settings() {
               </Btn>
               <Btn sm onClick={() => commands.openPrivacySettings("screen")}>
                 <SpeakerIcon className="w-[13px] h-[13px]" /> System audio
+              </Btn>
+              <Btn sm onClick={() => commands.openPrivacySettings("accessibility")}>
+                Accessibility
               </Btn>
             </div>
           }

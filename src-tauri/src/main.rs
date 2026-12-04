@@ -61,6 +61,7 @@ fn main() {
             commands::open_privacy_settings,
             commands::check_permissions,
             commands::request_permissions,
+            commands::request_accessibility,
             commands::open_permission_settings,
             commands::get_settings,
             commands::set_settings,

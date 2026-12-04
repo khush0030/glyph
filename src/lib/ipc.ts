@@ -61,10 +61,12 @@ export const commands = {
   revealNoteFiles: (id: string) => invoke<string>("reveal_note_files", { id }),
   getSettings: () => invoke<Record<string, string>>("get_settings"),
   setSettings: (kv: Record<string, string>) => invoke("set_settings", { kv }),
-  openPrivacySettings: (pane: "microphone" | "screen") =>
+  openPrivacySettings: (pane: "microphone" | "screen" | "accessibility") =>
     invoke<void>("open_privacy_settings", { pane }),
   checkPermissions: () => invoke<Permissions>("check_permissions"),
   requestPermissions: () => invoke<Permissions>("request_permissions"),
+  /** Optional: Accessibility, for Zoom / Teams speaker names. */
+  requestAccessibility: () => invoke<Permissions>("request_accessibility"),
   openPermissionSettings: () => invoke<void>("open_permission_settings"),
 
   // Calendar — any mix of Mac Calendar (EventKit), secret ICS addresses and
@@ -228,6 +230,8 @@ export type ScreenPermission = "granted" | "denied";
 export interface Permissions {
   mic: MicPermission;
   screen: ScreenPermission;
+  /** Optional; only Zoom / Teams desktop speaker names need it. */
+  accessibility: ScreenPermission;
 }
 
 export type AnalysisModelId = "sarvam-105b";
