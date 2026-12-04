@@ -32,7 +32,8 @@ fn language_code(lang: Option<&str>) -> &'static str {
     }
 }
 
-fn status(app: &AppHandle, state: &str) {
+fn status(app: Option<&AppHandle>, state: &str) {
+    let Some(app) = app else { return };
     let _ = app.emit(events::RECORDING_STATUS, json!({ "state": state }));
 }
 
@@ -59,7 +60,7 @@ async fn api_error(resp: reqwest::Response, what: &str) -> String {
 /// time. If only the transcribe job fails, English is returned without
 /// originals; if the translate job fails, the spoken transcript is returned.
 pub async fn transcribe_wav(
-    app: &AppHandle,
+    app: Option<&AppHandle>,
     api_key: &str,
     wav_path: &str,
     language: Option<&str>,
@@ -116,7 +117,7 @@ pub(crate) fn attach_originals(mut en: Vec<Seg>, spoken: &[Seg]) -> Vec<Seg> {
 /// Run one Sarvam batch STT job (`mode` = "transcribe" | "translate") and
 /// return its output JSON. Emits recording://status along the way.
 async fn run_job(
-    app: &AppHandle,
+    app: Option<&AppHandle>,
     api_key: &str,
     wav_path: &str,
     language: Option<&str>,
@@ -445,5 +446,41 @@ mod tests {
         assert_eq!(s.len(), 1);
         assert_eq!(s[0].text, "plain");
         assert_eq!(s[0].lang, "");
+    }
+
+    /// Live end-to-end check of cloud mode against the real Sarvam API:
+    /// batch STT (translate + transcribe, diarized) → cleanup → notes on
+    /// sarvam-105b. Costs a few API calls; run explicitly:
+    ///   GLYPH_ENV_FILE=<.env> GLYPH_TEST_WAV=<16 kHz mono wav> \
+    ///   cargo test e2e_sarvam -- --ignored --nocapture
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn e2e_sarvam() {
+        let wav = std::env::var("GLYPH_TEST_WAV").expect("GLYPH_TEST_WAV");
+        let key = crate::local::sarvam_key().expect("no Sarvam key");
+        let t = std::time::Instant::now();
+        let segs = transcribe_wav(None, &key, &wav, None).await.expect("Sarvam STT");
+        let segs = crate::transcript::clean_segments(segs);
+        println!("STT {:.1}s, {} segments", t.elapsed().as_secs_f32(), segs.len());
+        assert!(!segs.is_empty(), "no segments");
+        let text: String = segs
+            .iter()
+            .map(|s| {
+                println!("  [{}-{}] ({}) {}  | orig: {:?}", s.start_ms, s.end_ms, s.lang, s.text, s.original_text);
+                format!("[{}:{:02}–{}:{:02}] ({}) {}\n", s.start_ms / 60000, s.start_ms / 1000 % 60, s.end_ms / 60000, s.end_ms / 1000 % 60, s.lang, s.text)
+            })
+            .collect();
+        let backend = crate::notes::llm::OpenAiCompat::sarvam(key, "sarvam-105b".into());
+        let t = std::time::Instant::now();
+        let n = crate::notes::pipeline::generate(
+            &backend,
+            &format!("E2E — transcript\n\n{text}"),
+            "",
+            crate::notes::pipeline::Options { detailed: false, skip_proofread: false },
+        )
+        .await
+        .expect("Sarvam notes");
+        println!("NOTES {:.1}s\n{}", t.elapsed().as_secs_f32(), serde_json::to_string_pretty(&n).unwrap());
+        assert!(!n.summary.trim().is_empty(), "empty summary");
     }
 }

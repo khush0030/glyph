@@ -261,7 +261,7 @@ async fn transcribe_cloud(app: &AppHandle, wav_path: &str, lang: Option<&str>) -
     let key = crate::local::sarvam_key().ok_or(
         "No Sarvam API key. Add it in Settings → API keys, or switch processing to Local.",
     )?;
-    crate::stt::transcribe_wav(app, &key, wav_path, lang).await
+    crate::stt::transcribe_wav(Some(app), &key, wav_path, lang).await
 }
 
 /// Local path. Transcripts are always shown in English (owner decision, Dec
