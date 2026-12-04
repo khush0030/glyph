@@ -34,6 +34,17 @@ const isPromptWindow = (() => {
   }
 })();
 
+// Dev only: open /?prompt=starting|detected in a browser to preview the pop-up.
+const devPrompt = (() => {
+  if (!import.meta.env.DEV) return null;
+  const k = new URLSearchParams(location.search).get("prompt");
+  if (!k) return null;
+  return k === "detected"
+    ? { kind: "detected" as const, title: "", platform: "Zoom", startTs: null, attendees: [], eventId: null }
+    : { kind: "starting" as const, title: "Weekly sync with Meg", platform: "Google Meet", startTs: Date.now() + 120_000,
+        attendees: ["meg.kapsner@example.com", "khush@oltaflock.ai", "vineet@oltaflock.ai", "deepak@oltaflock.ai", "neeraj@oltaflock.ai"], eventId: null };
+})();
+
 // Anything that escapes a try/catch lands in the log file, not just devtools.
 window.addEventListener("error", (e) => logClientError("window.error", e.error ?? e.message));
 window.addEventListener("unhandledrejection", (e) => logClientError("unhandledrejection", e.reason));
@@ -41,7 +52,7 @@ window.addEventListener("unhandledrejection", (e) => logClientError("unhandledre
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ErrorBoundary name={isPromptWindow ? "prompt" : "main"}>
-      {isPromptWindow ? <PromptWindow /> : <App />}
+      {isPromptWindow || devPrompt ? <PromptWindow preview={devPrompt ?? undefined} /> : <App />}
     </ErrorBoundary>
   </React.StrictMode>
 );
