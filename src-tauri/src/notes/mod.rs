@@ -2,10 +2,10 @@
 //!
 //! Two passes, engine-agnostic (see `pipeline`): proofread the transcript in
 //! validated chunks, then summarize into strict JSON with validation and one
-//! retry. Notes are written in the language the meeting was spoken in (no
-//! translation, CLAUDE.md rule #2); the verbatim transcript is stored
-//! separately. `llm` holds the transports (Sarvam / OpenAI-compatible and
-//! Ollama native); this file holds the Tauri command and the output types.
+//! retry. Notes are always English (CLAUDE.md rule #2); the original speech
+//! is kept in `segments.original_text`. `llm` holds the transports (Sarvam /
+//! OpenAI-compatible and Ollama native); this file holds the Tauri command,
+//! engine selection (local / cloud / fallback) and the output types.
 
 pub mod llm;
 pub mod pipeline;
@@ -16,8 +16,6 @@ mod eval;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
-use crate::keychain;
 
 const DEFAULT_MODEL: &str = "sarvam-105b";
 
@@ -249,29 +247,71 @@ pub struct GeneratedNote {
     pub model: String,
 }
 
-#[tauri::command]
-pub async fn generate_notes(
-    transcript: String,
-    scratch: String,
-    model: Option<String>,
-    depth: Option<String>,
-) -> Result<GeneratedNote, String> {
-    let key = keychain::get("sarvam_api_key")
-        .map_err(|e| e.to_string())?
-        .filter(|s| !s.is_empty())
-        .ok_or("No Sarvam API key — add it in Settings → API keys.")?;
+fn sarvam_backend(model: Option<String>) -> Result<llm::OpenAiCompat, String> {
+    let key = crate::local::sarvam_key()
+        .ok_or("No Sarvam API key. Add it in Settings → API keys, or switch processing to Local.")?;
     // Guard against a stale stored model id (e.g. a legacy gpt-* value from
     // the OpenAI era): only Sarvam chat models are valid against this endpoint.
     let model = match model {
         Some(m) if m.starts_with("sarvam") => m,
         _ => DEFAULT_MODEL.to_string(),
     };
-    let backend = llm::OpenAiCompat::sarvam(key, model);
+    Ok(llm::OpenAiCompat::sarvam(key, model))
+}
+
+/// Local models proofread at roughly 40-90 tok/s, so rewriting a long
+/// transcript would take many minutes. Above this size the local path skips
+/// pass 1 (the local transcript is already English from Whisper's translate
+/// pass; the deterministic cleanup still runs).
+const LOCAL_PROOFREAD_MAX_CHARS: usize = 12_000;
+
+/// NoteGenerator command. `engine` = "local" (default, Ollama) or "cloud"
+/// (Sarvam). Both run the same `pipeline::generate` (prompts, validation,
+/// polarity checks); only the `ChatBackend` differs. `model` is the Sarvam
+/// model for cloud; local uses the model chosen in Settings (or the RAM-based
+/// recommendation). With `cloud_fallback`, a local failure retries on Sarvam
+/// when a key exists.
+#[tauri::command]
+pub async fn generate_notes(
+    app: tauri::AppHandle,
+    transcript: String,
+    scratch: String,
+    model: Option<String>,
+    depth: Option<String>,
+    engine: Option<String>,
+    cloud_fallback: Option<bool>,
+) -> Result<GeneratedNote, String> {
+    let detailed = depth.as_deref() == Some("detailed");
+    if crate::local::is_cloud(engine.as_deref()) {
+        return run_cloud(model, &transcript, &scratch, detailed).await;
+    }
+    let local = llm::OllamaNative::for_meeting(
+        &crate::local::llm_choice(&app),
+        transcript.len() + scratch.len(),
+    );
     let opts = pipeline::Options {
-        detailed: depth.as_deref() == Some("detailed"),
-        skip_proofread: false,
+        detailed,
+        skip_proofread: transcript.len() > LOCAL_PROOFREAD_MAX_CHARS,
     };
-    pipeline::generate(&backend, &transcript, &scratch, opts)
+    match pipeline::generate(&local, &transcript, &scratch, opts).await {
+        Ok(n) => Ok(n),
+        Err(e) if cloud_fallback == Some(true) && crate::local::sarvam_key().is_some() => {
+            tracing::warn!("local notes failed, falling back to cloud: {e}");
+            run_cloud(model, &transcript, &scratch, detailed).await
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+async fn run_cloud(
+    model: Option<String>,
+    transcript: &str,
+    scratch: &str,
+    detailed: bool,
+) -> Result<GeneratedNote, String> {
+    let backend = sarvam_backend(model)?;
+    let opts = pipeline::Options { detailed, skip_proofread: false };
+    pipeline::generate(&backend, transcript, scratch, opts)
         .await
         .map_err(|e| e.to_string())
 }

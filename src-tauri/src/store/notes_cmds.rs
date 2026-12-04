@@ -60,6 +60,10 @@ fn export_transcript(conn: &rusqlite::Connection, note_id: &str, segments: &[Seg
         for s in segments {
             let lang = if s.lang.is_empty() { String::new() } else { format!(" ({})", s.lang) };
             out.push_str(&format!("[{}–{}]{} {}\n", fmt_ts(s.start_ms), fmt_ts(s.end_ms), lang, s.text));
+            // Keep the words as spoken under the English line.
+            if let Some(o) = s.original_text.as_deref().map(str::trim).filter(|o| !o.is_empty() && *o != s.text.trim()) {
+                out.push_str(&format!("    original: {o}\n"));
+            }
         }
     }
     let _ = std::fs::write(dir.join("transcript.txt"), out);
@@ -144,6 +148,9 @@ pub struct SegmentRow {
     lang: String,
     start_ms: i64,
     end_ms: i64,
+    /// What was actually said, when `text` is an English translation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    original_text: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -192,6 +199,8 @@ pub struct SegmentIn {
     pub start_ms: i64,
     #[serde(default, rename = "endMs", alias = "end_ms")]
     pub end_ms: i64,
+    #[serde(default, rename = "originalText", alias = "original_text")]
+    pub original_text: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -273,7 +282,7 @@ pub fn get_note(db: State<'_, Db>, id: String) -> Result<NoteDetail, String> {
         .map_err(|e| e.to_string())?;
 
     let mut seg_stmt = conn
-        .prepare("SELECT text, lang, start_ms, end_ms FROM segments WHERE note_id = ?1 ORDER BY idx")
+        .prepare("SELECT text, lang, start_ms, end_ms, original_text FROM segments WHERE note_id = ?1 ORDER BY idx")
         .map_err(|e| e.to_string())?;
     let segments = seg_stmt
         .query_map(params![id], |r| {
@@ -282,6 +291,7 @@ pub fn get_note(db: State<'_, Db>, id: String) -> Result<NoteDetail, String> {
                 lang: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
                 start_ms: r.get(2)?,
                 end_ms: r.get(3)?,
+                original_text: r.get::<_, Option<String>>(4)?,
             })
         })
         .map_err(|e| e.to_string())?
@@ -386,8 +396,8 @@ pub fn save_segments(db: State<'_, Db>, note_id: String, segments: Vec<SegmentIn
         .map_err(|e| e.to_string())?;
     for (i, s) in segments.iter().enumerate() {
         tx.execute(
-            "INSERT INTO segments (id, note_id, idx, start_ms, end_ms, text, lang) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-            params![new_id(), note_id, i as i64, s.start_ms, s.end_ms, s.text, s.lang],
+            "INSERT INTO segments (id, note_id, idx, start_ms, end_ms, text, lang, original_text) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+            params![new_id(), note_id, i as i64, s.start_ms, s.end_ms, s.text, s.lang, s.original_text],
         )
         .map_err(|e| e.to_string())?;
     }

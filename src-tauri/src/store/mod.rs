@@ -34,6 +34,7 @@ const KEEP_BACKUPS: usize = 8;
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../../migrations/0001_init.sql")),
     (2, include_str!("../../migrations/0002_soft_delete.sql")),
+    (3, include_str!("../../migrations/0003_original_text.sql")),
 ];
 
 /// Open (creating if needed) the Glyph database at `db_path` and apply the
@@ -96,9 +97,14 @@ pub(crate) fn apply_migrations(conn: &mut Connection) -> Result<(), StoreError> 
             continue;
         }
         let tx = conn.transaction()?;
-        // 0002 is an ALTER TABLE; make it idempotent for DBs that already
-        // gained the column some other way.
-        let skip = *version == 2 && has_column(&tx, "notes", "deleted_at")?;
+        // 0002 / 0003 are ALTER TABLEs; make them idempotent for DBs that
+        // already gained the column some other way (e.g. a pre-merge
+        // local-first build added original_text by column check).
+        let skip = match *version {
+            2 => has_column(&tx, "notes", "deleted_at")?,
+            3 => has_column(&tx, "segments", "original_text")?,
+            _ => false,
+        };
         if !skip {
             // `PRAGMA foreign_keys` inside the batch is a no-op in a
             // transaction; enforcement is set on the connection instead.
@@ -111,6 +117,9 @@ pub(crate) fn apply_migrations(conn: &mut Connection) -> Result<(), StoreError> 
     // Belt and braces: the column the app reads must exist.
     if !has_column(conn, "notes", "deleted_at")? {
         conn.execute_batch(include_str!("../../migrations/0002_soft_delete.sql"))?;
+    }
+    if !has_column(conn, "segments", "original_text")? {
+        conn.execute_batch(include_str!("../../migrations/0003_original_text.sql"))?;
     }
     Ok(())
 }
@@ -243,8 +252,9 @@ pub(crate) mod tests {
         let fk: i64 = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0)).unwrap();
         assert_eq!(fk, 1);
         assert!(has_column(&conn, "notes", "deleted_at").unwrap());
+        assert!(has_column(&conn, "segments", "original_text").unwrap());
         let v: i64 = conn.query_row("SELECT MAX(version) FROM schema_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 2);
+        assert_eq!(v, 3);
     }
 
     #[test]

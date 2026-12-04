@@ -13,11 +13,17 @@ export const commands = {
   stopRecording: () => invoke<string>("stop_recording"),
   /** WAV path of a recording in progress (survives a webview reload), or null. */
   recordingActive: () => invoke<string | null>("recording_active"),
-  // Transcribe a finished recording WAV → segments. engine: "cloud" (Sarvam
-  // batch STT, default) or "private" (local whisper.cpp).
+  // Transcribe a finished recording WAV → segments. engine: "local" (default,
+  // whisper.cpp on this Mac) or "cloud" (Sarvam batch STT).
   // language: undefined/"auto" = auto-detect, or "hi"/"en" to force.
-  transcribeRecording: (wavPath: string, language?: string, engine?: string) =>
-    invoke<StoredSegment[]>("transcribe_recording", { wavPath, language, engine }),
+  // cloudFallback: if local fails and a Sarvam key exists, retry on cloud.
+  transcribeRecording: (
+    wavPath: string,
+    language?: string,
+    engine?: string,
+    cloudFallback?: boolean
+  ) =>
+    invoke<StoredSegment[]>("transcribe_recording", { wavPath, language, engine, cloudFallback }),
   // NotesStore (SQLite persistence).
   createNote: (source: NoteSource, title?: string) =>
     invoke<string>("create_note", { source, title }),
@@ -95,13 +101,38 @@ export const commands = {
     filename: string
   ) => invoke<void>("gmail_send", { from, to, subject, body, pdfBase64, filename }),
 
-  // Notes — fold transcript + scratch into structured notes via Sarvam AI.
+  // Notes — fold transcript + scratch into structured notes. engine "local"
+  // (default) = Ollama on this Mac; "cloud" = Sarvam AI.
   generateNotes: (
     transcript: string,
     scratch: string,
     model?: AnalysisModelId,
-    depth?: NotesDepth
-  ) => invoke<GeneratedNote>("generate_notes", { transcript, scratch, model, depth }),
+    depth?: NotesDepth,
+    engine?: string,
+    cloudFallback?: boolean
+  ) =>
+    invoke<GeneratedNote>("generate_notes", {
+      transcript,
+      scratch,
+      model,
+      depth,
+      engine,
+      cloudFallback,
+    }),
+
+  // Processing engine (Local default / Cloud). getEngine/setEngine are the
+  // single source of truth, also for the menu bar; setEngine broadcasts
+  // EVENTS.engineChanged.
+  getEngine: () => invoke<Engine>("get_engine"),
+  setEngine: (engine: Engine) => invoke<Engine>("set_engine", { engine }),
+  engineReadiness: (engine?: Engine) => invoke<Readiness>("engine_readiness", { engine }),
+  localStatus: () => invoke<LocalStatus>("local_status"),
+  // Progress arrives on EVENTS.localDownload.
+  downloadWhisperModel: (id: string) => invoke<void>("download_whisper_model", { id }),
+  pullLlmModel: (tag: string) => invoke<void>("pull_llm_model", { tag }),
+  // Opens the Ollama app if installed; resolves true once it answers.
+  startOllama: () => invoke<boolean>("start_ollama"),
+  openOllamaDownload: () => invoke<void>("open_ollama_download"),
 
   // Credentials — secrets go to the Keychain; status returns booleans only.
   setCredential: (id: CredentialId, value: string) =>
@@ -209,6 +240,8 @@ export interface StoredSegment {
   lang: string;
   startMs: number;
   endMs: number;
+  /** Words as spoken (e.g. Hindi in Devanagari) when `text` is the English translation. */
+  originalText?: string;
 }
 
 export interface StoredActionItem {
@@ -260,7 +293,54 @@ export const EVENTS = {
   meetingDetected: "meeting://detected",
   meetingEnded: "meeting://ended",
   promptRecord: "prompt://record",
+  localDownload: "local://download",
+  engineChanged: "engine://changed",
 } as const;
+
+export type Engine = "local" | "cloud";
+
+export interface ReadinessIssue {
+  /** ollama_missing | ollama_stopped | llm_missing | whisper_missing | sarvam_key_missing */
+  code: string;
+  message: string;
+}
+
+export interface Readiness {
+  engine: Engine;
+  ready: boolean;
+  /** One plain line on where the data goes. */
+  summary: string;
+  issues: ReadinessIssue[];
+}
+
+export interface ModelOption {
+  id: string;
+  label: string;
+  sizeMb: number;
+  installed: boolean;
+  recommended: boolean;
+  selected: boolean;
+}
+
+export interface LocalStatus {
+  ramGb: number;
+  engine: Engine;
+  whisperModels: ModelOption[];
+  llmModels: ModelOption[];
+  ollamaInstalled: boolean;
+  ollamaRunning: boolean;
+  cloudKey: boolean;
+  local: Readiness;
+  cloud: Readiness;
+}
+
+export interface DownloadProgress {
+  kind: "whisper" | "llm";
+  id: string;
+  pct: number;
+  done: boolean;
+  error?: string;
+}
 
 export function on<T>(
   event: (typeof EVENTS)[keyof typeof EVENTS],

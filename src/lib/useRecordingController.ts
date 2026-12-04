@@ -54,7 +54,8 @@ export function useRecordingController(): RecordingController {
       if (p.state === "downloading_model")
         setStatusMsg(`Downloading speech model… ${p.pct ?? 0}%`);
       else if (p.state === "uploading") setStatusMsg("Uploading audio…");
-      else if (p.state === "transcribing") setStatusMsg("Transcribing…");
+      else if (p.state === "transcribing")
+        setStatusMsg(p.pct ? `Transcribing… ${p.pct}%` : "Transcribing…");
       else if (p.state === "recording" || p.state === "reconnecting" || p.state === "stopped")
         return; // recording lifecycle, not transcription progress
       else if (p.state) setStatusMsg("");
@@ -89,11 +90,16 @@ export function useRecordingController(): RecordingController {
       // Attach the audio to the note FIRST, so a transcription/LLM failure
       // never leaves the recording orphaned from its note.
       if (wav) await commands.setRecordingResult(id, wav, duration);
+      // Read the engine fresh: it may have been switched from Settings or the
+      // menu bar since this hook loaded its settings snapshot.
+      const fresh = { ...s, ...(await commands.getSettings().catch(() => ({}))) };
+      const engine = await commands.getEngine().catch(() => "local");
+      const fallback = fresh.cloud_fallback === "on";
       let segs: Awaited<ReturnType<typeof commands.transcribeRecording>> = [];
       if (wav) {
         try {
-          const lang = s.stt_language && s.stt_language !== "auto" ? s.stt_language : undefined;
-          segs = await commands.transcribeRecording(wav, lang, s.engine);
+          const lang = fresh.stt_language && fresh.stt_language !== "auto" ? fresh.stt_language : undefined;
+          segs = await commands.transcribeRecording(wav, lang, engine, fallback);
         } catch (e) {
           logClientError("transcribe_recording", e);
           setStopError(friendlyError(e, "transcribe"));
@@ -112,8 +118,10 @@ export function useRecordingController(): RecordingController {
           const g = await commands.generateNotes(
             text,
             note.scratch,
-            s.analysis_model as AnalysisModelId,
-            s.notes_depth as NotesDepth
+            fresh.analysis_model as AnalysisModelId,
+            fresh.notes_depth as NotesDepth,
+            engine,
+            fallback
           );
           await commands.saveGenerated(id, g);
         } catch (e) {

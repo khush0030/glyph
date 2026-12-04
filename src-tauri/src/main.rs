@@ -12,6 +12,7 @@ mod events;
 mod gmail;
 mod keychain;
 mod logging;
+mod local;
 mod notes;
 mod prompt;
 mod stt;
@@ -63,6 +64,14 @@ fn main() {
             audio::recording_active,
             whisper::transcribe_recording,
             notes::generate_notes,
+            local::local_status,
+            local::engine_readiness,
+            local::get_engine,
+            local::set_engine,
+            local::download_whisper_model,
+            local::pull_llm_model,
+            local::start_ollama,
+            local::open_ollama_download,
             calendar::calendar_connected,
             calendar::calendar_connect,
             calendar::calendar_disconnect,

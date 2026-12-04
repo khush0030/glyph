@@ -27,6 +27,9 @@ pub struct Line {
     pub start_ms: i64,
     pub end_ms: i64,
     pub lang: String,
+    /// The words as spoken when `text` is an English translation. Carried
+    /// through untouched (never scrubbed); joined when fragments merge.
+    pub original: Option<String>,
 }
 
 /// Max gap between two fragments of the same speaker that may be merged.
@@ -68,6 +71,7 @@ pub fn clean_segments(segs: Vec<Seg>) -> Vec<Seg> {
                 start_ms: s.start_ms,
                 end_ms: s.end_ms,
                 lang: s.lang,
+                original: s.original_text,
             }
         })
         .collect();
@@ -79,6 +83,7 @@ pub fn clean_segments(segs: Vec<Seg>) -> Vec<Seg> {
             start_ms: l.start_ms,
             end_ms: l.end_ms,
             is_final: true,
+            original_text: l.original,
         })
         .collect()
 }
@@ -120,6 +125,11 @@ pub fn clean_lines(lines: Vec<Line>) -> Vec<Line> {
             }
             if l.text.chars().count() > prev.text.chars().count() {
                 prev.text = l.text;
+                if l.original.is_some() {
+                    prev.original = l.original;
+                }
+            } else if prev.original.is_none() {
+                prev.original = l.original;
             }
             continue;
         }
@@ -192,6 +202,7 @@ fn parse_text_line(raw: &str) -> Option<Line> {
         start_ms,
         end_ms,
         lang,
+        original: None,
     })
 }
 
@@ -406,6 +417,11 @@ fn merge_fragments(lines: Vec<Line>) -> Vec<Line> {
             {
                 prev.text = format!("{} {}", prev.text, l.text);
                 prev.end_ms = l.end_ms;
+                prev.original = match (prev.original.take(), l.original) {
+                    (Some(a), Some(b)) if a == b => Some(a),
+                    (Some(a), Some(b)) => Some(format!("{a} {b}")),
+                    (a, b) => a.or(b),
+                };
                 if prev.lang != l.lang && script_counts(&prev.text).0 > 0 {
                     prev.lang = "hi".into();
                 }
@@ -454,6 +470,7 @@ mod tests {
             start_ms: a,
             end_ms: b,
             lang: String::new(),
+            original: None,
         }
     }
 
@@ -547,8 +564,8 @@ mod tests {
     #[test]
     fn clean_segments_roundtrip() {
         let segs = vec![
-            Seg { text: "Speaker 2: hello there".into(), lang: "en".into(), start_ms: 0, end_ms: 900, is_final: true },
-            Seg { text: "Speaker 1: kaise ho?".into(), lang: "hi".into(), start_ms: 1000, end_ms: 2000, is_final: true },
+            Seg { text: "Speaker 2: hello there".into(), lang: "en".into(), start_ms: 0, end_ms: 900, is_final: true, original_text: None },
+            Seg { text: "Speaker 1: kaise ho?".into(), lang: "hi".into(), start_ms: 1000, end_ms: 2000, is_final: true, original_text: None },
         ];
         let out = clean_segments(segs);
         assert_eq!(out[0].text, "Speaker 1: hello there");
@@ -570,5 +587,17 @@ mod tests {
             eprintln!("{:?}: {} lines / {} chars -> {} lines / {} chars", e.file_name(), raw, t.chars().count(), out.lines().count(), out.chars().count());
             let _ = std::fs::write(e.path().join("transcript.cleaned.txt"), out);
         }
+    }
+
+    #[test]
+    fn clean_segments_keeps_original_text() {
+        let segs = vec![
+            Seg { text: "Do not add two crore".into(), lang: "hi".into(), start_ms: 0, end_ms: 900, is_final: true, original_text: Some("दो करोड़ मत".into()) },
+            Seg { text: "to the budget.".into(), lang: "hi".into(), start_ms: 1000, end_ms: 2000, is_final: true, original_text: Some("जोड़िएगा".into()) },
+        ];
+        let out = clean_segments(segs);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].text, "Do not add two crore to the budget.");
+        assert_eq!(out[0].original_text.as_deref(), Some("दो करोड़ मत जोड़िएगा"));
     }
 }
