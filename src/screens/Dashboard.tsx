@@ -68,10 +68,10 @@ export default function Dashboard({
         <EmptyState
           icon={<CalendarIcon className="w-7 h-7" />}
           title="No upcoming meetings"
-          body="Connect Google Calendar to see your schedule and auto-record meetings with a video link."
+          body="Connect your calendar to see your schedule and get a record prompt for meetings with a video link."
           action={
             <Btn variant="primary" onClick={() => onNavigate("calendar")}>
-              Connect Google Calendar
+              Connect your calendar
             </Btn>
           }
         />

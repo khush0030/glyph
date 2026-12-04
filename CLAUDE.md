@@ -11,7 +11,7 @@ Read this first, every session. `SPEC.md` is the detail, `ROADMAP.md` is the ord
 - **STT (cloud default):** **Sarvam AI Saaras (`saaras:v3`) batch STT** — transcribe-after-stop: the WAV is uploaded as a one-file batch job (up to 2 h), polled, output mapped to segments with speaker diarization labels. `language_code = unknown` (auto), `mode = transcribe`. (Replaced ElevenLabs Scribe on 2026-08-26 — Sarvam credits + better Hindi/Hinglish.)
 - **Analysis LLM (cloud default):** **Sarvam AI `sarvam-105b`** via its OpenAI-compatible `/v1/chat/completions` (tools + forced tool_choice supported), two-pass: proofread the transcript, then summarize. One Sarvam key (`sarvam_api_key` in Keychain) serves both STT and LLM. (Haiku → GPT-4o-mini on 2026-06-27, → Sarvam on 2026-08-26.)
 - **Private Mode (local, later milestone):** Whisper large-v3-turbo (`whisper.cpp`/whisper-rs, Metal) + Ollama (`qwen2.5:7b`). Same interfaces — a toggle, not a second app.
-- **Calendar:** Google Calendar API via OAuth (PKCE, system browser, token in macOS Keychain).
+- **Calendar:** Mac Calendar via EventKit (default) + secret ICS links (Google/Outlook/iCloud) + optional Google OAuth (PKCE, user's own client; needed for Gmail). Secrets in Keychain. See SPEC §8.
 - **Storage:** local **SQLite**. No web backend — the desktop app holds API keys in the macOS Keychain and calls Sarvam / Google (Calendar + Gmail) directly.
 
 ## The five swappable interfaces (core rule)
@@ -20,7 +20,7 @@ The React UI depends ONLY on these, never on a concrete implementation. Cloud vs
 - `Transcriber` — PCM → `{text, lang, startMs, endMs, isFinal}`. Cloud: Sarvam Saaras (batch). Local: Whisper.
 - `NoteGenerator` — transcript + scratch → markdown. Cloud: Sarvam-105B (two-pass). Local: Ollama.
 - `NotesStore` — SQLite persistence.
-- `CalendarSource` — upcoming events + video-link detection. Google Calendar.
+- `CalendarSource` — upcoming events + video-link detection. EventKit / ICS / Google.
 
 ## Hard rules
 1. **Keys live in the macOS Keychain only** — never in the repo, never in plaintext config. Sarvam/Google tokens all go through Keychain.

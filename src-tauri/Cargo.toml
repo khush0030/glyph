@@ -30,7 +30,14 @@ sha2 = "0.10"
 getrandom = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 whisper-rs = { version = "0.14", features = ["metal"] }
+chrono-tz = "0.10"
 
 [features]
 # Tauri v2: custom-protocol is enabled for release builds by the CLI.
 custom-protocol = ["tauri/custom-protocol"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-event-kit = { version = "0.3", features = ["EKEventStore", "EKEvent", "EKCalendarItem", "EKParticipant", "EKObject", "EKTypes", "EKCalendar", "block2"] }
+objc2-foundation = { version = "0.3", features = ["NSDate", "NSArray", "NSString", "NSURL", "NSError", "NSPredicate"] }

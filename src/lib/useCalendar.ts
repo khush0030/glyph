@@ -1,20 +1,49 @@
 import { useCallback, useEffect, useState } from "react";
-import { commands, type CalendarEvent } from "./ipc";
+import { commands, type CalendarEvent, type CalendarSourceInfo } from "./ipc";
+
+export type CalendarHealth = "none" | "ok" | "attention";
 
 export interface CalendarState {
+  /** At least one calendar source is configured. */
   connected: boolean;
+  /** Every configured source with its own status. */
+  sources: CalendarSourceInfo[];
+  /** Connected Google account emails (Gmail sending). */
   accounts: string[];
   events: CalendarEvent[];
   loading: boolean;
+  /** Overall: none connected / all fine / at least one source needs attention. */
+  health: CalendarHealth;
+  /** Plain-English error for an action the user just took (never raw JSON). */
   error: string | null;
+  clearError: () => void;
+  /** Google sign-in (also the Reconnect action for a Google account). */
   connect: () => Promise<void>;
-  /** Disconnect one account by email, or all accounts when omitted. */
+  /** Disconnect one Google account by email, or all accounts when omitted. */
   disconnect: (email?: string) => Promise<void>;
+  removeSource: (id: string) => Promise<void>;
   refresh: () => Promise<void>;
 }
 
-/** Google Calendar — one or more connected accounts + aggregated events (M5). */
+/** Strip anything that looks like a raw payload from an error before display. */
+export function friendlyError(e: unknown): string {
+  const s = String(e ?? "").replace(/^Error:\s*/, "");
+  if (!s || /[{}]/.test(s)) return "Something went wrong with the calendar. Try again.";
+  return s;
+}
+
+export function healthOf(sources: CalendarSourceInfo[]): CalendarHealth {
+  if (!sources.length) return "none";
+  return sources.some((s) => s.state === "needs_reconnect" || s.state === "error")
+    ? "attention"
+    : "ok";
+}
+
+/** All calendar sources + aggregated events. Per-source failures show up in
+ *  `sources[].state`, not as a page-level error, so one broken calendar never
+ *  hides the others. */
 export function useCalendar(): CalendarState {
+  const [sources, setSources] = useState<CalendarSourceInfo[]>([]);
   const [accounts, setAccounts] = useState<string[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(false);
@@ -22,14 +51,27 @@ export function useCalendar(): CalendarState {
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
-      const accts = await commands.calendarAccounts();
+      const [srcs, accts] = await Promise.all([
+        commands.calendarSources(),
+        commands.calendarAccounts(),
+      ]);
+      setSources(srcs);
       setAccounts(accts);
-      if (accts.length) setEvents(await commands.calendarUpcoming());
-      else setEvents([]);
+      if (srcs.length) {
+        try {
+          setEvents(await commands.calendarUpcoming());
+        } catch {
+          // Every source failed: their own statuses explain why.
+          setEvents([]);
+        }
+        // Statuses are updated by the fetch above.
+        setSources(await commands.calendarSources());
+      } else {
+        setEvents([]);
+      }
     } catch (e) {
-      setError(String(e));
+      setError(friendlyError(e));
     } finally {
       setLoading(false);
     }
@@ -40,15 +82,13 @@ export function useCalendar(): CalendarState {
     setError(null);
     try {
       await commands.calendarConnect(); // resolves after the browser sign-in
-      const accts = await commands.calendarAccounts();
-      setAccounts(accts);
-      setEvents(await commands.calendarUpcoming());
     } catch (e) {
-      setError(String(e));
+      setError(friendlyError(e));
     } finally {
       setLoading(false);
     }
-  }, []);
+    await refresh();
+  }, [refresh]);
 
   const disconnect = useCallback(
     async (email?: string) => {
@@ -61,18 +101,35 @@ export function useCalendar(): CalendarState {
     [refresh]
   );
 
+  const removeSource = useCallback(
+    async (id: string) => {
+      try {
+        await commands.calendarRemoveSource(id);
+      } catch (e) {
+        setError(friendlyError(e));
+      } finally {
+        await refresh();
+      }
+    },
+    [refresh]
+  );
+
   useEffect(() => {
     refresh();
   }, [refresh]);
 
   return {
-    connected: accounts.length > 0,
+    connected: sources.length > 0,
+    sources,
     accounts,
     events,
     loading,
+    health: healthOf(sources),
     error,
+    clearError: () => setError(null),
     connect,
     disconnect,
+    removeSource,
     refresh,
   };
 }

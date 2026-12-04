@@ -17,20 +17,6 @@ const FIELDS: Field[] = [
     placeholder: "API subscription key",
     hint: "dashboard.sarvam.ai → API keys",
   },
-  {
-    id: "google_oauth_client_id",
-    title: "Google OAuth client ID",
-    desc: "Desktop OAuth client for Google Calendar + emailing notes via Gmail.",
-    placeholder: "…apps.googleusercontent.com",
-    hint: "console.cloud.google.com → Credentials → OAuth client (Desktop)",
-  },
-  {
-    id: "google_oauth_client_secret",
-    title: "Google OAuth client secret",
-    desc: "Required by Google for Desktop clients during sign-in. From the same OAuth client as the ID above.",
-    placeholder: "GOCSPX-…",
-    hint: "console.cloud.google.com → Credentials → your OAuth client → Client secret",
-  },
 ];
 
 export default function Credentials({
