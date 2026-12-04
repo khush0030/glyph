@@ -93,11 +93,11 @@ const NOTES_PROMPT: &str = "You write meeting notes for a busy person who was in
 Return ONE JSON object and nothing else:
 {\"summary\": string, \"key_points\": [string], \"decisions\": [string], \"open_questions\": [string], \"action_items\": [{\"text\": string, \"assignee\": string, \"due_hint\": string}]}
 
-LANGUAGE: write every field in {LANGUAGE}. Keep names, numbers, amounts and product terms exactly as spoken.
+LANGUAGE: write every field in {LANGUAGE}. Keep names, numbers, amounts and product terms exactly as spoken. Everything you write must come from THIS transcript and scratch notes; the <...> shapes below are templates, never content.
 
 summary: {SUMMARY_LEN} Say what actually happened: who was involved (names if said), the concrete subject, and where it landed (outcome, agreement, or next step). Use the specific nouns and numbers from the meeting.
   Bad: \"The meeting focused on reviewing the report and discussing growth.\"
-  Good: \"Asha took Vikram through the vendor's growth report; they judged its projections too optimistic and agreed to rebuild the valuation from current financials before Tuesday's call with the vendor.\"
+  Good shape: \"<who> <did what> on <the concrete subject>; <what was concluded or agreed>; <next step and when>.\" Fill it ONLY with facts from this transcript.
   Never start with 'The meeting', 'The team discussed', 'This meeting' or 'In this meeting'.
 
 key_points: {KP_LEN} One line each, specific: facts, numbers, options weighed, concerns, context needed later. Start each with its topic. Do not repeat the summary, a decision or an action item.
@@ -105,13 +105,13 @@ key_points: {KP_LEN} One line each, specific: facts, numbers, options weighed, c
 decisions: only things that were actually settled or agreed (\"final hai\", \"let's go with X\", \"theek hai, yahi karte hain\"). A proposal, opinion or wish is NOT a decision. Use [] if nothing was settled.
 
 action_items: every commitment or request (\"I'll send it\", \"can you check\", \"bhej dena\", \"kar dunga\").
-  text: starts with a verb and is specific enough to act on (\"Send revised quote for the Bali package\", not \"Follow up\").
+  text: starts with a verb and is specific enough to act on (a verb plus the concrete object from this meeting, never just \"Follow up\").
   assignee: the person's name exactly as it appears in the transcript or scratch notes. If only a speaker label is known, use it (\"Speaker 2\"). If the owner is unclear, omit the field. Never use a team, role or placeholder (no \"team\", \"everyone\", \"client\", \"unknown\").
   due_hint: the deadline as stated (\"Friday\", \"kal\", \"by 15 Dec\", \"before go-live\"). Omit the field if none was stated.
 
 open_questions: only questions raised in the meeting that were left unanswered. Never invent questions. Use [] if none.
 
-SCRATCH NOTES are the user's own notes typed during the meeting. They mark what the user cares about most. Every scratch line must appear somewhere in your output, expanded with what the transcript says about it (scratch \"99%\" becomes \"Homepage trust badge: 99% client retention\"). Scratch lines that are to-dos become action items. If the transcript says nothing about a scratch line, include it as written.
+SCRATCH NOTES are the user's own notes typed during the meeting. They mark what the user cares about most. Every scratch line must appear somewhere in your output, expanded with what the transcript says about it (a terse scratch line becomes \"<topic>: <the scratch fact plus the detail the transcript adds>\"). Scratch lines that are to-dos become action items. If the transcript says nothing about a scratch line, include it as written.
 
 FAITHFULNESS: use only what is in the transcript and scratch notes. The transcript has recognition errors; if a passage is garbled, leave it out rather than guess. Skip greetings, mic checks and small talk. Each fact appears in exactly one section.";
 

@@ -279,6 +279,9 @@ pub fn validate(note: &GeneratedNote, lang: NotesLanguage, scratch: &str) -> Vec
         ),
         _ => {}
     }
+    if ["<who>", "<topic>", "<did what>", "<next step"].iter().any(|t| all_text.contains(t)) {
+        p.push("You copied a <...> template; replace it with facts from this transcript.".into());
+    }
     let missing = missing_scratch(&all_text, scratch);
     if !missing.is_empty() {
         p.push(format!(
