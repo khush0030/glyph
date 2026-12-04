@@ -90,5 +90,21 @@ fn apply_migrations(conn: &Connection) -> Result<(), StoreError> {
         conn.execute("INSERT INTO schema_version (version) VALUES (1)", [])?;
         tracing::info!("applied migration 0001_init");
     }
+    ensure_original_text(conn)?;
+    Ok(())
+}
+
+/// Transcripts are shown in English; `segments.original_text` keeps what was
+/// actually said (Hindi / Hinglish as spoken) so nothing is lost and a "Show
+/// original" toggle is possible. Column-presence check instead of a version
+/// bump so it cannot collide with other numbered migrations.
+fn ensure_original_text(conn: &Connection) -> Result<(), StoreError> {
+    let has: bool = conn
+        .prepare("SELECT 1 FROM pragma_table_info('segments') WHERE name = 'original_text'")?
+        .exists([])?;
+    if !has {
+        conn.execute_batch("ALTER TABLE segments ADD COLUMN original_text TEXT;")?;
+        tracing::info!("added segments.original_text");
+    }
     Ok(())
 }

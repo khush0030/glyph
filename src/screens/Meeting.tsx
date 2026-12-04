@@ -105,7 +105,15 @@ export default function Meeting({
       try {
         const model = settings.analysis_model as AnalysisModelId;
         const useDepth = depthOverride ?? (settings.notes_depth as NotesDepth);
-        const g = await commands.generateNotes(transcriptText, scratch, model, useDepth);
+        const engine = await commands.getEngine().catch(() => "local");
+        const g = await commands.generateNotes(
+          transcriptText,
+          scratch,
+          model,
+          useDepth,
+          engine,
+          settings.cloud_fallback === "on"
+        );
         await commands.saveGenerated(noteId, g);
         await reload();
         setTab("notes");
@@ -165,7 +173,9 @@ export default function Meeting({
     try {
       const lang =
         settings.stt_language && settings.stt_language !== "auto" ? settings.stt_language : undefined;
-      const segs = await commands.transcribeRecording(note.audioPath, lang, settings.engine);
+      const engine = await commands.getEngine().catch(() => "local");
+      const fallback = settings.cloud_fallback === "on";
+      const segs = await commands.transcribeRecording(note.audioPath, lang, engine, fallback);
       await commands.saveSegments(noteId, segs);
       const text = segs.map((s) => s.text).join("\n");
       if (text.trim() || scratch.trim()) {
@@ -173,7 +183,9 @@ export default function Meeting({
           text,
           scratch,
           settings.analysis_model as AnalysisModelId,
-          depth
+          depth,
+          engine,
+          fallback
         );
         await commands.saveGenerated(noteId, g);
       }

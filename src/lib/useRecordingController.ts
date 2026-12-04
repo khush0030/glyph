@@ -36,7 +36,8 @@ export function useRecordingController(): RecordingController {
       if (p.state === "downloading_model")
         setStatusMsg(`Downloading speech model… ${p.pct ?? 0}%`);
       else if (p.state === "uploading") setStatusMsg("Uploading audio…");
-      else if (p.state === "transcribing") setStatusMsg("Transcribing…");
+      else if (p.state === "transcribing")
+        setStatusMsg(p.pct ? `Transcribing… ${p.pct}%` : "Transcribing…");
       else setStatusMsg("");
     }).then((u) => (un = u));
     return () => un?.();
@@ -57,7 +58,12 @@ export function useRecordingController(): RecordingController {
     const wav = await rec.stop();
     try {
       const lang = settings.stt_language && settings.stt_language !== "auto" ? settings.stt_language : undefined;
-      const segs = wav ? await commands.transcribeRecording(wav, lang, settings.engine) : [];
+      // Read the engine fresh: it may have been switched from Settings or the
+      // menu bar since this hook loaded its settings snapshot.
+      const fresh = { ...settings, ...(await commands.getSettings().catch(() => ({}))) };
+      const engine = await commands.getEngine().catch(() => "local");
+      const fallback = fresh.cloud_fallback === "on";
+      const segs = wav ? await commands.transcribeRecording(wav, lang, engine, fallback) : [];
       await commands.saveSegments(id, segs);
       await commands.setRecordingResult(id, wav ?? null, rec.elapsed);
       if (segs.length > 0 && settings.audio_retention === "delete") {
@@ -71,7 +77,9 @@ export function useRecordingController(): RecordingController {
           text,
           note.scratch,
           settings.analysis_model as AnalysisModelId,
-          settings.notes_depth as NotesDepth
+          settings.notes_depth as NotesDepth,
+          engine,
+          fallback
         );
         await commands.saveGenerated(id, g);
       }

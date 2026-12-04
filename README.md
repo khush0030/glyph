@@ -49,55 +49,50 @@ outside the app — see [Where your data lives](#where-your-data-lives)).
 
 ## First-run setup
 
-**1. Add your Sarvam AI API key** (one key powers both cloud transcription
-and note generation; Private Mode transcription is local and needs no key).
+Glyph processes meetings **locally by default**: nothing leaves your Mac.
+Settings → **Processing** has one Local / Cloud switch and tells you exactly
+what is missing for the engine you pick.
 
-Create a file at:
+**1. Install Ollama (local notes).** Download it free from
+<https://ollama.com/download>, open it once (it lives in the menu bar). If
+Glyph says "Ollama is installed but not running", click **Start Ollama**.
 
-```
-~/Library/Application Support/ai.oltaflock.glyph/.env
-```
+**2. Download the models** from Settings → Processing (progress is shown).
+Glyph picks them by your Mac's memory:
 
-with:
+| RAM | Speech model (Whisper) | Notes model (Ollama) |
+|---|---|---|
+| 32 GB+ | large-v3 (1 GB) | qwen3:30b-a3b (18 GB) |
+| 16-31 GB | large-v3 (1 GB) | qwen3:8b (5.2 GB) |
+| 8-15 GB | large-v3 (1 GB) | qwen3:4b (2.6 GB) |
 
-```
-SARVAM_API_KEY=...
-```
+The speech model also downloads by itself on your first recording.
 
-Get a key at <https://dashboard.sarvam.ai>. Google Calendar keys are
-optional — see [`.env.example`](.env.example) for the full list.
-Quick way to create it:
-
-```bash
-mkdir -p ~/Library/Application\ Support/ai.oltaflock.glyph
-printf 'SARVAM_API_KEY=REPLACE_ME\n' > ~/Library/Application\ Support/ai.oltaflock.glyph/.env
-```
-
-Then quit and reopen Glyph.
-
-**2. Grant permissions.** On first launch Glyph asks for **Microphone** and
+**3. Grant permissions.** On first launch Glyph asks for **Microphone** and
 **Screen & System Audio Recording** (the latter is how it captures the other
 side of an online call). Approve both. For Screen Recording, macOS will ask you
 to **quit & reopen** Glyph once.
 
-**3. First transcription downloads the speech model** (~1.6 GB, one time) to the
-app-data folder. You'll see a "Downloading speech model…" status. After that,
-transcription is fully offline.
+**Optional: Cloud (Sarvam AI).** Switch Processing to **Cloud** and add your
+Sarvam key under API keys (get one at <https://dashboard.sarvam.ai>). With
+**Cloud fallback** on, a local failure retries on Sarvam; it is off by default
+so meetings stay on the Mac.
+
+Transcripts and notes are always in **English**. Hindi / Hinglish speech is
+translated, and the words as spoken are kept alongside each line.
 
 **Using it:** click **Start recording**, talk / join your call, then **Stop**
 (the red bar at the top lets you stop from any screen). Glyph transcribes the
-recording locally and generates notes. For Hindi/Hinglish meetings, set the
-language selector at the top of the meeting to **हिं** for best results (it’s
-remembered).
+recording and generates notes.
 
 ## What it does
 
 - **Records real meetings** — mic + system audio for online calls (no meeting
   bot, no virtual audio device), or mic alone for in-person meetings.
-- **Transcribes locally** with whisper.cpp (Whisper large-v3-turbo, Metal GPU) —
-  Hindi / English / Hinglish, in the language actually spoken. No cloud, no
+- **Transcribes locally** with whisper.cpp (Whisper large-v3, Metal GPU) —
+  Hindi / English / Hinglish, shown in English with the words as spoken kept. No cloud, no
   per-minute cost, no quota. Transcription runs **after you stop**.
-- **Generates structured notes** with Sarvam AI (Sarvam-105B) — it first proofreads the
+- **Generates structured notes** locally with Ollama (or Sarvam-105B in Cloud mode) — it first proofreads the
   transcript, then writes Summary · Key points · Decisions · Open questions ·
   Action items. Notes are written in **English**; the verbatim transcript stays
   in the original language. Toggle **Concise / Detailed**.
@@ -120,7 +115,7 @@ Tauri Core (Rust)  ──  AudioController · Sarvam STT · whisper.cpp · Sarva
    ┌────┴───────────────┬─────────────────────┬──────────────────────┐
    ▼                    ▼                     ▼                      ▼
 audiocap (Swift)   Sarvam Saaras / whisper.cpp   Sarvam-105B     Google Cal / Gmail
-mic + system tap   large-v3-turbo, Metal (clean + notes)       (OAuth, PKCE)  [optional]
+mic + system tap   large-v3, Metal (clean + notes)       (OAuth, PKCE)  [optional]
 → 16kHz mono WAV   transcribe-after-stop
 ```
 
@@ -130,8 +125,8 @@ each can change without touching the UI.
 | Interface        | Current implementation                          |
 |------------------|-------------------------------------------------|
 | `AudioSource`    | Native Swift sidecar (`audiocap`)               |
-| `Transcriber`    | **Local whisper.cpp** (large-v3-turbo, Metal)   |
-| `NoteGenerator`  | Sarvam AI sarvam-105b, two-pass                  |
+| `Transcriber`    | **Local whisper.cpp** (large-v3, Metal)   |
+| `NoteGenerator`  | **Local Ollama** (Qwen3 by RAM); Sarvam AI sarvam-105b in Cloud mode |
 | `NotesStore`     | SQLite (+ per-meeting `.txt`/`.md` exports)      |
 | `CalendarSource` | Google Calendar (OAuth PKCE)                    |
 

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import PageHeader from "../components/PageHeader";
 import { Card, SectionHead, Seg } from "../components/ui";
 import Credentials from "../components/Credentials";
+import ProcessingSettings from "../components/ProcessingSettings";
 import { CalendarIcon } from "../components/Icons";
 import { commands } from "../lib/ipc";
 import { useSettings } from "../lib/useSettings";
@@ -64,22 +65,17 @@ export default function Settings() {
         />
       </Card>
 
+      <SectionHead title="Processing" />
+      <ProcessingSettings
+        fallback={values.cloud_fallback}
+        onFallback={(v) => set("cloud_fallback", v)}
+      />
+
       <SectionHead title="Transcription & analysis" />
       <Card>
         <SRow
-          title="Transcription engine"
-          desc="Cloud uses Sarvam AI Saaras (built for Hindi / English / Hinglish, with speaker labels). Private Mode runs Whisper locally — nothing leaves your Mac."
-          control={
-            <Seg
-              options={["Cloud", "Private"]}
-              value={idx(["cloud", "private"], values.engine)}
-              onChange={(i) => set("engine", ["cloud", "private"][i])}
-            />
-          }
-        />
-        <SRow
-          title="Analysis model"
-          desc="Each meeting runs two Sarvam AI passes — proofread the transcript, then summarize. Sarvam-105B is the flagship model, tuned for Indian languages and Hinglish."
+          title="Cloud analysis model"
+          desc="In Cloud mode each meeting runs two Sarvam AI passes: proofread the transcript, then summarize. Sarvam-105B is tuned for Indian languages and Hinglish."
           control={
             <span className="text-[12.5px] font-semibold text-muted">Sarvam-105B</span>
           }

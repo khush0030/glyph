@@ -9,13 +9,13 @@
 - Manual **"Start recording"** for in-person / ad-hoc meetings (mic-first, system audio if present).
 - Calendar-driven recording: show upcoming meetings, detect video links, auto- or ask-to-record at start time.
 - Capture mic + system audio with no meeting bot and no virtual-audio-device install.
-- Live transcript while recording; Hindi / English / Hinglish via Scribe v2 (language = multi).
+- Live transcript while recording; Hindi / English / Hinglish, auto-detected. Transcripts and notes are always English; the original speech text is kept per segment.
 - Fold transcript + scratch notes into Summary / Key points / Decisions / Action items via OpenAI GPT-4o.
 - **Add action items and notes manually** (with no recording) — quick-capture "anything on your mind", editable AI output, and blank "New note".
 - A dedicated **Calendar** page listing all upcoming meetings (grouped by day) and a **Notes** library of past meetings.
 - Everything stored locally (SQLite).
 
-**Non-goals (v1)** — local transcription/LLM (that's Private Mode, §12), speaker diarization, automatic translation, Windows/Linux, mobile, cloud sync, multi-user.
+**Non-goals (v1)** — local transcription/LLM (that's Private Mode, §12), Windows/Linux, mobile, cloud sync, multi-user.
 
 ---
 
@@ -83,14 +83,14 @@ Swift CLI `audiocap`. References: `insidegui/AudioCap`, `AudioTee`.
 
 ## 6. Transcription — Scribe v2 (cloud default)
 - Rust opens a WebSocket to Scribe v2 Realtime, key from Keychain. Send 16 kHz PCM, receive partial + final segments with word timestamps.
-- **language = multi.** Output `Segment { text, lang, startMs, endMs, isFinal }`.
+- **Source language = auto.** Output `Segment { text, lang, startMs, endMs, isFinal, originalText? }`: `text` is always English, `originalText` keeps the words as spoken (stored in `segments.original_text`).
 - Behind `Transcriber` so local Whisper drops in later (Private Mode).
 - Set the ElevenLabs account to its strictest available retention.
 
 ## 7. Analysis — OpenAI GPT-4o (cloud default)
 - Rust calls the OpenAI Chat Completions API, model `gpt-4o-mini` (default), key from Keychain. Implemented in `notes/mod.rs`.
 - **Two passes:** (1) proofread the raw transcript — fix STT errors, grammar, filler; same language, no summary, no translation; (2) summarize the cleaned transcript into structured notes via a forced `emit_notes` function call.
-- **Output contract:** `{ summary, key_points, decisions, open_questions, action_items[] }`. **Each action item is structured** — `{ text, assignee?, dueHint? }`. Notes are written in **English** (Hindi/Hinglish translated for the notes); the verbatim transcript is preserved unchanged. Treat scratch notes as high-priority. Terse, no preamble.
+- **Output contract:** `{ summary, key_points, decisions, open_questions, action_items[] }`. **Each action item is structured** — `{ text, assignee?, dueHint? }`. Notes are written in **English** (Hindi/Hinglish translated for the notes); the transcript is English, with the words as spoken preserved in `original_text`. Treat scratch notes as high-priority. Terse, no preamble.
 - Well under 1¢/meeting on `gpt-4o-mini`. Offer `gpt-4o` ("deep notes") toggle for long, messy calls.
 
 ## 8. Calendar — Google Calendar (`CalendarSource`)
@@ -118,8 +118,8 @@ calendar_events(id, note_id, provider_event_id, title, start_ts, link, auto_reco
 settings(key, value);
 ```
 
-## 12. Private Mode (local — later milestone, not v1)
-Same interfaces, local implementations: `Transcriber` → whisper.cpp (whisper-rs, Metal, large-v3-turbo); `NoteGenerator` → Ollama (`qwen2.5:7b`). A per-meeting + global toggle. Purpose: zero data leaves the Mac for sensitive client calls, and a direct quality/perf comparison vs cloud. Model download + RAM management required.
+## 12. Local processing (the DEFAULT engine since Dec 2026)
+Same interfaces, local implementations: `Transcriber` → whisper.cpp (whisper-rs, Metal, large-v3 5-bit `q5_0` by default, full precision optional), two passes per recording: translate task → English `text`, transcribe task → `original_text`, joined by time. `NoteGenerator` → Ollama with the same prompts and schema as cloud (JSON-schema structured output), model by RAM: `qwen3:30b-a3b` ≥32 GB, `qwen3:8b` ≥16 GB, `qwen3:4b` below. Settings has one Local / Cloud switch (`get_engine` / `set_engine`, event `engine://changed`), readiness checks (Ollama installed / running, models downloaded, Sarvam key) with a one-click fix for each, model downloads with progress (`local://download`), and an optional cloud fallback (off by default). Code: `src-tauri/src/local/`, `whisper/`, `notes/`.
 
 ## 13. Open decisions — resolve before the dependent milestone
 1. **Calendar = Google OAuth** (recommended) vs EventKit. Confirm; blocks M5.

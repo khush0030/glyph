@@ -51,14 +51,77 @@ async fn api_error(resp: reqwest::Response, what: &str) -> String {
     format!("Sarvam {what} {code}: {msg}")
 }
 
-/// Upload + transcribe one WAV via a Sarvam batch job. Emits recording://status
-/// ("uploading" → "transcribing") along the way.
+/// Transcribe one WAV on Sarvam and return ENGLISH segments, keeping the words
+/// as spoken in `original_text` (transcripts are always shown in English; owner
+/// decision, Dec 2026). Two batch jobs run concurrently on the same audio:
+/// `mode = translate` (speech → English, diarized) and `mode = transcribe`
+/// (as spoken). Each English segment gets the spoken text that overlaps it in
+/// time. If only the transcribe job fails, English is returned without
+/// originals; if the translate job fails, the spoken transcript is returned.
 pub async fn transcribe_wav(
     app: &AppHandle,
     api_key: &str,
     wav_path: &str,
     language: Option<&str>,
 ) -> Result<Vec<Seg>, String> {
+    let (en, spoken) = futures_util::join!(
+        run_job(app, api_key, wav_path, language, "translate"),
+        run_job(app, api_key, wav_path, language, "transcribe"),
+    );
+    match (en, spoken) {
+        (Ok(en), Ok(sp)) => Ok(attach_originals(
+            segments_from_output(&en),
+            &segments_from_output(&sp),
+        )),
+        (Ok(en), Err(e)) => {
+            tracing::warn!("Sarvam transcribe job failed, English only: {e}");
+            Ok(segments_from_output(&en))
+        }
+        (Err(e), Ok(sp)) => {
+            tracing::warn!("Sarvam translate job failed, keeping the spoken transcript: {e}");
+            Ok(segments_from_output(&sp))
+        }
+        (Err(e), Err(_)) => Err(e),
+    }
+}
+
+/// Strip a "Speaker N: " prefix added by `segments_from_output`.
+fn body(text: &str) -> &str {
+    match text.split_once(": ") {
+        Some((head, rest)) if head.starts_with("Speaker ") => rest,
+        _ => text,
+    }
+}
+
+/// Give each English segment the spoken text whose time span overlaps it most
+/// (by midpoint). Identical text (already-English speech) is not duplicated.
+pub(crate) fn attach_originals(mut en: Vec<Seg>, spoken: &[Seg]) -> Vec<Seg> {
+    for e in &mut en {
+        let parts: Vec<&str> = spoken
+            .iter()
+            .filter(|s| {
+                let mid = (s.start_ms + s.end_ms) / 2;
+                mid >= e.start_ms && mid < e.end_ms.max(e.start_ms + 1)
+            })
+            .map(|s| body(&s.text))
+            .collect();
+        let orig = parts.join(" ").trim().to_string();
+        if !orig.is_empty() && orig != body(&e.text).trim() {
+            e.original_text = Some(orig);
+        }
+    }
+    en
+}
+
+/// Run one Sarvam batch STT job (`mode` = "transcribe" | "translate") and
+/// return its output JSON. Emits recording://status along the way.
+async fn run_job(
+    app: &AppHandle,
+    api_key: &str,
+    wav_path: &str,
+    language: Option<&str>,
+    mode: &str,
+) -> Result<Value, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(120))
         .build()
@@ -70,7 +133,7 @@ pub async fn transcribe_wav(
     let body = json!({
         "job_parameters": {
             "model": MODEL,
-            "mode": "transcribe",
+            "mode": mode,
             "language_code": language_code(language),
             "with_timestamps": true,
             "with_diarization": true,
@@ -214,7 +277,7 @@ pub async fn transcribe_wav(
         return Err(api_error(resp, "download").await);
     }
     let out: Value = resp.json().await.map_err(|e| format!("bad output json: {e}"))?;
-    Ok(segments_from_output(&out))
+    Ok(out)
 }
 
 /// Map Sarvam's output JSON to segments. Prefers diarized entries (speaker-
@@ -256,6 +319,7 @@ fn segments_from_output(out: &Value) -> Vec<Seg> {
                     start_ms: secs_ms(e.get("start_time_seconds")),
                     end_ms: secs_ms(e.get("end_time_seconds")),
                     is_final: true,
+                    original_text: None,
                 })
             })
             .collect();
@@ -283,6 +347,7 @@ fn segments_from_output(out: &Value) -> Vec<Seg> {
                         start_ms: secs_ms(starts.get(i)),
                         end_ms: secs_ms(ends.get(i)),
                         is_final: true,
+                        original_text: None,
                     })
                 })
                 .collect();
@@ -306,6 +371,7 @@ fn segments_from_output(out: &Value) -> Vec<Seg> {
         start_ms: 0,
         end_ms: 0,
         is_final: true,
+        original_text: None,
     }]
 }
 
@@ -325,6 +391,27 @@ fn speaker_label(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attaches_spoken_text_by_time() {
+        let seg = |t: &str, a: i64, b: i64| Seg {
+            text: t.into(),
+            lang: String::new(),
+            start_ms: a,
+            end_ms: b,
+            is_final: true,
+            original_text: None,
+        };
+        let en = vec![seg("Speaker 1: Do not add 2 crores", 0, 4000), seg("Okay.", 4000, 5000)];
+        let sp = vec![
+            seg("Speaker 1: दो करोड़ मत", 0, 2000),
+            seg("Speaker 1: जोड़िएगा", 2000, 3900),
+            seg("Okay.", 4000, 5000),
+        ];
+        let out = attach_originals(en, &sp);
+        assert_eq!(out[0].original_text.as_deref(), Some("दो करोड़ मत जोड़िएगा"));
+        assert_eq!(out[1].original_text, None);
+    }
 
     #[test]
     fn maps_diarized_output() {

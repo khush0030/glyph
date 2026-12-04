@@ -288,33 +288,90 @@ pub struct GeneratedNote {
     pub model: String,
 }
 
-#[tauri::command]
-pub async fn generate_notes(
-    transcript: String,
-    scratch: String,
-    model: Option<String>,
-    depth: Option<String>,
-) -> Result<GeneratedNote, String> {
+/// Where the two note passes run. Same prompts and output schema either way;
+/// only the transport differs (Sarvam OpenAI-style forced tool call vs Ollama's
+/// JSON-schema structured output, which local models follow reliably).
+enum Backend {
+    Sarvam { key: String, model: String },
+    Ollama { model: String },
+}
+
+impl Backend {
+    fn model(&self) -> String {
+        match self {
+            Backend::Sarvam { model, .. } => model.clone(),
+            Backend::Ollama { model } => format!("{model} (local)"),
+        }
+    }
+}
+
+fn sarvam_backend(model: Option<String>) -> Result<Backend, String> {
     let key = keychain::get("sarvam_api_key")
         .map_err(|e| e.to_string())?
         .filter(|s| !s.is_empty())
-        .ok_or("No Sarvam API key — add it in Settings → API keys.")?;
+        .ok_or("No Sarvam API key. Add it in Settings → API keys, or switch processing to Local.")?;
     // Guard against a stale stored model id (e.g. a legacy gpt-* value from
     // the OpenAI era): only Sarvam chat models are valid against this endpoint.
     let model = match model {
         Some(m) if m.starts_with("sarvam") => m,
         _ => DEFAULT_MODEL.to_string(),
     };
+    Ok(Backend::Sarvam { key, model })
+}
 
+/// NoteGenerator command. `engine` = "local" (default, Ollama) or "cloud"
+/// (Sarvam). `model` is the Sarvam model for cloud; local uses the model
+/// chosen in Settings (or the RAM-based recommendation). With
+/// `cloud_fallback`, a local failure retries on Sarvam when a key exists.
+#[tauri::command]
+pub async fn generate_notes(
+    app: tauri::AppHandle,
+    transcript: String,
+    scratch: String,
+    model: Option<String>,
+    depth: Option<String>,
+    engine: Option<String>,
+    cloud_fallback: Option<bool>,
+) -> Result<GeneratedNote, String> {
+    if crate::local::is_cloud(engine.as_deref()) {
+        return run_passes(&sarvam_backend(model)?, &transcript, &scratch, depth.as_deref()).await;
+    }
+    let local = Backend::Ollama {
+        model: crate::local::llm_choice(&app),
+    };
+    match run_passes(&local, &transcript, &scratch, depth.as_deref()).await {
+        Ok(n) => Ok(n),
+        Err(e) if cloud_fallback == Some(true) && crate::local::sarvam_key().is_some() => {
+            tracing::warn!("local notes failed, falling back to cloud: {e}");
+            run_passes(&sarvam_backend(model)?, &transcript, &scratch, depth.as_deref()).await
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Local models proofread at roughly 40-90 tok/s, so rewriting a long
+/// transcript would take many minutes. Above this size the local path
+/// summarizes the raw transcript directly (pass 2 only).
+const LOCAL_CLEAN_MAX_CHARS: usize = 12_000;
+
+async fn run_passes(
+    backend: &Backend,
+    transcript: &str,
+    scratch: &str,
+    depth: Option<&str>,
+) -> Result<GeneratedNote, String> {
     let client = reqwest::Client::new();
 
     // Pass 1 — proofread the transcript before summarizing. Best effort: any
     // failure falls back to the raw transcript so notes still generate.
     let transcript = transcript.trim().to_string();
-    let cleaned = if transcript.is_empty() {
+    let num_ctx = ollama_ctx(transcript.len() + scratch.len());
+    let skip_clean =
+        matches!(backend, Backend::Ollama { .. }) && transcript.len() > LOCAL_CLEAN_MAX_CHARS;
+    let cleaned = if transcript.is_empty() || skip_clean {
         String::new()
     } else {
-        clean_transcript(&client, &key, &model, &transcript)
+        clean_transcript(&client, backend, &transcript, num_ctx)
             .await
             .unwrap_or_else(|e| {
                 tracing::warn!("transcript cleanup failed, using raw: {e}");
@@ -324,7 +381,7 @@ pub async fn generate_notes(
     let effective = if cleaned.trim().is_empty() { &transcript } else { &cleaned };
 
     // Pass 2 — fold the cleaned transcript + scratch into structured notes.
-    let system_prompt = if depth.as_deref() == Some("detailed") {
+    let system_prompt = if depth == Some("detailed") {
         DETAILED_PROMPT
     } else {
         CONCISE_PROMPT
@@ -335,33 +392,63 @@ pub async fn generate_notes(
         if scratch.trim().is_empty() { "(none)" } else { scratch.trim() },
     );
 
+    let input = match backend {
+        Backend::Sarvam { key, model } => {
+            notes_sarvam(&client, key, model, system_prompt, &user_prompt).await?
+        }
+        Backend::Ollama { model } => {
+            notes_ollama(&client, model, system_prompt, &user_prompt, num_ctx).await?
+        }
+    };
+
+    let mut note = parse_notes(&input);
+    for item in &mut note.action_items {
+        item.assignee = clean_field(item.assignee.take());
+        item.due_hint = clean_field(item.due_hint.take());
+    }
+    note.model = backend.model();
+    Ok(note)
+}
+
+/// JSON schema of the emit_notes arguments (shared by both backends).
+fn notes_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "summary": { "type": "string", "description": "Sharp 1-2 sentence (~40 words) summary: the gist of the meeting and its outcome, nothing more." },
+            "key_points": { "type": "array", "items": { "type": "string" }, "description": "Only the distinct facts/numbers/context a reader must keep. Usually 3-6." },
+            "decisions": { "type": "array", "items": { "type": "string" }, "description": "Firm decisions actually reached." },
+            "open_questions": { "type": "array", "items": { "type": "string" }, "description": "Real unresolved questions. Often none." },
+            "action_items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": { "type": "string" },
+                        "assignee": { "type": "string", "description": "First name of the person responsible (e.g. 'Khush'), inferred from the transcript whenever it is reasonably clear who owns or was asked to do the task. Omit only if no owner can be identified." },
+                        "due_hint": { "type": "string", "description": "e.g. 'Fri', 'next week', if mentioned." }
+                    },
+                    "required": ["text"]
+                }
+            }
+        },
+        "required": ["summary", "key_points", "decisions", "open_questions", "action_items"]
+    })
+}
+
+async fn notes_sarvam(
+    client: &reqwest::Client,
+    key: &str,
+    model: &str,
+    system_prompt: &str,
+    user_prompt: &str,
+) -> Result<Value, String> {
     let tool = json!({
         "type": "function",
         "function": {
             "name": "emit_notes",
             "description": "Return the cleaned, structured meeting notes.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "summary": { "type": "string", "description": "Sharp 1-2 sentence (~40 words) summary: the gist of the meeting and its outcome, nothing more." },
-                    "key_points": { "type": "array", "items": { "type": "string" }, "description": "Only the distinct facts/numbers/context a reader must keep. Usually 3-6." },
-                    "decisions": { "type": "array", "items": { "type": "string" }, "description": "Firm decisions actually reached." },
-                    "open_questions": { "type": "array", "items": { "type": "string" }, "description": "Real unresolved questions. Often none." },
-                    "action_items": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "text": { "type": "string" },
-                                "assignee": { "type": "string", "description": "First name of the person responsible (e.g. 'Khush'), inferred from the transcript whenever it is reasonably clear who owns or was asked to do the task. Omit only if no owner can be identified." },
-                                "due_hint": { "type": "string", "description": "e.g. 'Fri', 'next week', if mentioned." }
-                            },
-                            "required": ["text"]
-                        }
-                    }
-                },
-                "required": ["summary", "key_points", "decisions", "open_questions", "action_items"]
-            }
+            "parameters": notes_schema()
         }
     });
 
@@ -378,7 +465,7 @@ pub async fn generate_notes(
 
     let resp = client
         .post(API_URL)
-        .bearer_auth(&key)
+        .bearer_auth(key)
         .json(&body)
         .send()
         .await
@@ -411,16 +498,168 @@ pub async fn generate_notes(
         .and_then(|f| f.get("arguments"))
         .and_then(|a| a.as_str())
         .ok_or("no tool call in response")?;
-    let input: Value =
-        serde_json::from_str(args).map_err(|e| format!("bad tool arguments: {e}"))?;
+    serde_json::from_str(args).map_err(|e| format!("bad tool arguments: {e}"))
+}
 
-    let mut note = parse_notes(&input);
-    for item in &mut note.action_items {
-        item.assignee = clean_field(item.assignee.take());
-        item.due_hint = clean_field(item.due_hint.take());
+/// Context window for one meeting's local calls, from the transcript size.
+/// Both passes use the SAME value: Ollama reloads the model whenever num_ctx
+/// changes, which for an 18 GB model costs tens of seconds. Bucketed, and
+/// sized for Devanagari (about 1 token per 1-2 chars) plus prompt + answer.
+fn ollama_ctx(transcript_chars: usize) -> u64 {
+    let need = transcript_chars as u64 + 5_000;
+    [8_192u64, 16_384, 32_768]
+        .into_iter()
+        .find(|b| *b >= need)
+        .unwrap_or(40_960)
+}
+
+/// One Ollama /api/chat call (non-streaming, thinking off). `format` = a JSON
+/// schema for structured output, or None for plain text.
+async fn ollama_chat(
+    client: &reqwest::Client,
+    model: &str,
+    system: &str,
+    user: &str,
+    format: Option<Value>,
+    temperature: f32,
+    num_ctx: u64,
+) -> Result<String, String> {
+    // Some Ollama builds ignore `think: false` for Qwen3 and put the
+    // reasoning into a plain-text answer; Qwen3's own "/no_think" switch
+    // stops that. Not with a JSON `format`: the grammar already forbids
+    // reasoning, and the two together make Qwen3 emit empty fields.
+    let user = if model.starts_with("qwen3") && format.is_none() {
+        format!("{user}\n\n/no_think")
+    } else {
+        user.to_string()
+    };
+    let mut options = json!({ "temperature": temperature });
+    // Changing num_ctx makes Ollama reload the model (tens of seconds for a
+    // big one). Reuse the loaded context when it is already large enough.
+    match loaded_ctx(client, model).await {
+        Some(c) if c >= num_ctx => {}
+        _ => options["num_ctx"] = json!(num_ctx),
     }
-    note.model = model;
-    Ok(note)
+    let mut body = json!({
+        "model": model,
+        "stream": false,
+        "think": false,
+        "keep_alive": "10m",
+        "options": options,
+        "messages": [
+            { "role": "system", "content": system },
+            { "role": "user", "content": user }
+        ]
+    });
+    if let Some(f) = format {
+        body["format"] = f;
+    }
+    let resp = client
+        .post(format!("{}/api/chat", crate::local::OLLAMA_URL))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| crate::local::LocalError::OllamaDown.to_string())?;
+    let status = resp.status();
+    let v: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("bad Ollama response: {e}"))?;
+    if !status.is_success() {
+        let msg = v.get("error").and_then(|e| e.as_str()).unwrap_or("unknown error");
+        if msg.contains("not found") {
+            return Err(format!(
+                "The local notes model {model} is not downloaded. Download it in Settings → Processing."
+            ));
+        }
+        return Err(format!("Ollama {status}: {msg}"));
+    }
+    Ok(v.get("message")
+        .and_then(|m| m.get("content"))
+        .and_then(|c| c.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string())
+}
+
+async fn notes_ollama(
+    client: &reqwest::Client,
+    model: &str,
+    system_prompt: &str,
+    user_prompt: &str,
+    num_ctx: u64,
+) -> Result<Value, String> {
+    let out = ollama_chat(
+        client,
+        model,
+        system_prompt,
+        user_prompt,
+        Some(notes_schema()),
+        0.3,
+        num_ctx,
+    )
+    .await?;
+    let first: Option<Value> = serde_json::from_str(json_object(&out)).ok();
+    if let Some(v) = first.filter(|v| !notes_empty(v)) {
+        return Ok(v);
+    }
+    // Grammar-constrained decoding occasionally collapses to all-empty fields
+    // on long, messy transcripts (seen with Qwen3 30B-A3B on a 10k-char
+    // Hinglish call). Retry once unconstrained, asking for the same JSON.
+    tracing::warn!("local notes came back empty; retrying without the JSON grammar");
+    let schema = notes_schema().to_string();
+    let retry_user = format!(
+        "{user_prompt}\n\nReturn ONLY one JSON object (no prose, no code fences) matching this JSON schema:\n{schema}"
+    );
+    let out = ollama_chat(client, model, system_prompt, &retry_user, None, 0.3, num_ctx).await?;
+    serde_json::from_str(json_object(&out)).map_err(|e| format!("bad local notes JSON: {e}"))
+}
+
+/// True when the model returned the schema with nothing in it.
+fn notes_empty(v: &Value) -> bool {
+    let s = v.get("summary").and_then(|s| s.as_str()).unwrap_or("").trim().is_empty();
+    let lists = ["key_points", "decisions", "action_items"].iter().all(|k| {
+        v.get(*k)
+            .and_then(|a| a.as_array())
+            .map(|a| a.is_empty())
+            .unwrap_or(true)
+    });
+    s && lists
+}
+
+/// Context length of `model` if Ollama already has it loaded.
+async fn loaded_ctx(client: &reqwest::Client, model: &str) -> Option<u64> {
+    let v: Value = client
+        .get(format!("{}/api/ps", crate::local::OLLAMA_URL))
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    v.get("models")?
+        .as_array()?
+        .iter()
+        .find(|m| m.get("name").and_then(|n| n.as_str()) == Some(model))?
+        .get("context_length")?
+        .as_u64()
+}
+
+/// Drop a leading <think>…</think> block if a reasoning model emits one anyway.
+fn strip_think(s: &str) -> &str {
+    match s.find("</think>") {
+        Some(i) => s[i + 8..].trim(),
+        None => s.trim(),
+    }
+}
+
+/// The JSON object in a local answer, tolerating stray text around it.
+fn json_object(s: &str) -> &str {
+    let s = strip_think(s);
+    match (s.find('{'), s.rfind('}')) {
+        (Some(a), Some(b)) if b > a => &s[a..=b],
+        _ => s,
+    }
 }
 
 /// Pass 1 — ask the model to proofread the raw transcript. Returns the cleaned
@@ -428,10 +667,18 @@ pub async fn generate_notes(
 /// back to the raw transcript.
 async fn clean_transcript(
     client: &reqwest::Client,
-    key: &str,
-    model: &str,
+    backend: &Backend,
     transcript: &str,
+    num_ctx: u64,
 ) -> Result<String, String> {
+    let (key, model) = match backend {
+        Backend::Ollama { model } => {
+            let out =
+                ollama_chat(client, model, CLEAN_PROMPT, transcript, None, 0.2, num_ctx).await?;
+            return Ok(strip_think(&out).to_string());
+        }
+        Backend::Sarvam { key, model } => (key, model),
+    };
     let body = json!({
         "model": model,
         "temperature": 0.2,
@@ -497,5 +744,51 @@ mod tests {
         assert_eq!(n.action_items.len(), 1);
         assert_eq!(n.action_items[0].text, "t");
         assert_eq!(n.action_items[0].assignee.as_deref(), Some("X"));
+    }
+
+    #[test]
+    fn strips_think_block() {
+        assert_eq!(strip_think("<think>x</think>\n{\"a\":1}"), "{\"a\":1}");
+        assert_eq!(strip_think(" {\"a\":1} "), "{\"a\":1}");
+    }
+
+    #[test]
+    fn finds_json_object() {
+        assert_eq!(json_object("Okay, let me think.\n{\"a\":1}\nDone"), "{\"a\":1}");
+    }
+
+    #[test]
+    fn ctx_is_clamped() {
+        assert_eq!(ollama_ctx(0), 8_192);
+        assert_eq!(ollama_ctx(5_000), 16_384);
+        assert_eq!(ollama_ctx(1_000_000), 40_960);
+    }
+
+    // Local notes eval against a running Ollama. Never touches live data.
+    //   GLYPH_EVAL_TRANSCRIPT=file.txt GLYPH_EVAL_LLM=qwen3:30b-a3b \
+    //   cargo test --release local_notes_eval -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn local_notes_eval() {
+        let path = std::env::var("GLYPH_EVAL_TRANSCRIPT").expect("GLYPH_EVAL_TRANSCRIPT");
+        let model = std::env::var("GLYPH_EVAL_LLM").unwrap_or_else(|_| "qwen3:8b".into());
+        let transcript = std::fs::read_to_string(&path).expect("read transcript");
+        let backend = Backend::Ollama { model: model.clone() };
+        if std::env::var("GLYPH_EVAL_CLEAN").is_ok() {
+            let t = std::time::Instant::now();
+            let c = clean_transcript(&reqwest::Client::new(), &backend, &transcript, ollama_ctx(transcript.len()))
+                .await
+                .expect("clean");
+            eprintln!("CLEAN wall={:.1}s\n{c}", t.elapsed().as_secs_f64());
+        }
+        let t = std::time::Instant::now();
+        let n = run_passes(&backend, &transcript, "", None).await.expect("notes");
+        eprintln!(
+            "NOTES model={model} chars={} wall={:.1}s\n{}",
+            transcript.len(),
+            t.elapsed().as_secs_f64(),
+            serde_json::to_string_pretty(&n).unwrap_or_default()
+        );
+        assert!(!n.summary.is_empty());
     }
 }
