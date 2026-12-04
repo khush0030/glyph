@@ -236,6 +236,7 @@ mod tests {
             action_items: vec![],
             open_questions: vec![],
             model: String::new(),
+            speakers: Default::default(),
         }
     }
 

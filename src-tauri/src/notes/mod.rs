@@ -11,6 +11,8 @@ pub mod llm;
 pub mod pipeline;
 pub mod polarity;
 pub mod prompt;
+pub mod speakers;
+pub mod tasks;
 #[cfg(test)]
 mod eval;
 
@@ -202,6 +204,7 @@ pub(crate) fn parse_notes(input: &Value) -> GeneratedNote {
             open_questions: extract_items(&section(&blob, "open_questions")),
             action_items: parse_action_blob(&action_part),
             model: String::new(),
+            speakers: Default::default(),
         };
     }
 
@@ -217,6 +220,15 @@ pub(crate) fn parse_notes(input: &Value) -> GeneratedNote {
         open_questions: list_field(input, "open_questions"),
         action_items,
         model: String::new(),
+        speakers: input
+            .get("speakers")
+            .and_then(|v| v.as_object())
+            .map(|o| {
+                o.iter()
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k.trim().to_string(), s.trim().to_string())))
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
 }
 
@@ -245,6 +257,9 @@ pub struct GeneratedNote {
     pub open_questions: Vec<String>,
     #[serde(default)]
     pub model: String,
+    /// Speaker label ("Them", "Speaker 2") → real name, when known.
+    #[serde(default)]
+    pub speakers: std::collections::BTreeMap<String, String>,
 }
 
 fn sarvam_backend(model: Option<String>) -> Result<llm::OpenAiCompat, String> {
@@ -280,10 +295,18 @@ pub async fn generate_notes(
     depth: Option<String>,
     engine: Option<String>,
     cloud_fallback: Option<bool>,
+    note_id: Option<String>,
 ) -> Result<GeneratedNote, String> {
     let detailed = depth.as_deref() == Some("detailed");
+    let roster = match note_id {
+        Some(id) => roster_for_note(&app, &id).await,
+        None => vec![],
+    };
+    if !roster.is_empty() {
+        tracing::info!("notes: {} calendar attendee(s) for speaker naming", roster.len());
+    }
     if crate::local::is_cloud(engine.as_deref()) {
-        return run_cloud(model, &transcript, &scratch, detailed).await;
+        return run_cloud(model, &transcript, &scratch, detailed, &roster).await;
     }
     let local = llm::OllamaNative::for_meeting(
         &crate::local::llm_choice(&app),
@@ -293,13 +316,33 @@ pub async fn generate_notes(
         detailed,
         skip_proofread: transcript.len() > LOCAL_PROOFREAD_MAX_CHARS,
     };
-    match pipeline::generate(&local, &transcript, &scratch, opts).await {
+    match pipeline::generate_with_roster(&local, &transcript, &scratch, opts, &roster).await {
         Ok(n) => Ok(n),
         Err(e) if cloud_fallback == Some(true) && crate::local::sarvam_key().is_some() => {
             tracing::warn!("local notes failed, falling back to cloud: {e}");
-            run_cloud(model, &transcript, &scratch, detailed).await
+            run_cloud(model, &transcript, &scratch, detailed, &roster).await
         }
         Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Attendee names for a note's meeting: its calendar event, matched by title
+/// near the note's start, else whatever event was on at that time.
+async fn roster_for_note(app: &tauri::AppHandle, note_id: &str) -> Vec<String> {
+    use tauri::Manager;
+    let row = {
+        let db = app.state::<crate::commands::Db>();
+        let Ok(conn) = db.0.lock() else { return vec![] };
+        conn.query_row(
+            "SELECT title, created_at FROM notes WHERE id = ?1",
+            [note_id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+        )
+        .ok()
+    };
+    match row {
+        Some((title, at)) => crate::calendar::roster_for(&title, at).await,
+        None => vec![],
     }
 }
 
@@ -308,10 +351,11 @@ async fn run_cloud(
     transcript: &str,
     scratch: &str,
     detailed: bool,
+    roster: &[String],
 ) -> Result<GeneratedNote, String> {
     let backend = sarvam_backend(model)?;
     let opts = pipeline::Options { detailed, skip_proofread: false };
-    pipeline::generate(&backend, transcript, scratch, opts)
+    pipeline::generate_with_roster(&backend, transcript, scratch, opts, roster)
         .await
         .map_err(|e| e.to_string())
 }

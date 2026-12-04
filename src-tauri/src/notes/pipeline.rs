@@ -36,6 +36,18 @@ pub async fn generate<B: ChatBackend>(
     scratch: &str,
     opts: Options,
 ) -> Result<GeneratedNote, NotesError> {
+    generate_with_roster(backend, transcript, scratch, opts, &[]).await
+}
+
+/// As `generate`, with the meeting's calendar attendees (not the user) for
+/// naming speakers and owners.
+pub async fn generate_with_roster<B: ChatBackend>(
+    backend: &B,
+    transcript: &str,
+    scratch: &str,
+    opts: Options,
+    roster: &[String],
+) -> Result<GeneratedNote, NotesError> {
     let cleaned = transcript::clean_text(transcript);
     let proofread = if opts.skip_proofread || cleaned.is_empty() {
         cleaned.clone()
@@ -49,8 +61,14 @@ pub async fn generate<B: ChatBackend>(
     } else {
         (proofread, false)
     };
-    let mut note = summarize(backend, &body, scratch, lang, opts.detailed, digest).await?;
+    let mut note = summarize(backend, &body, scratch, lang, opts.detailed, digest, roster).await?;
     repair(&mut note, &format!("{cleaned}\n{body_for_repair}"), scratch);
+    let added = super::tasks::add_missing(&mut note, &body_for_repair);
+    super::tasks::fill_owners(&mut note, &body_for_repair);
+    super::speakers::finalize(&mut note, &body_for_repair, roster);
+    if added > 0 {
+        tracing::warn!("added {added} action items the model dropped");
+    }
     let dropped = polarity::drop_contradictions(&mut note, &body_for_repair, scratch);
     if dropped > 0 {
         tracing::warn!("dropped {dropped} note lines contradicting a refusal or scratch note");
@@ -190,11 +208,12 @@ async fn summarize<B: ChatBackend>(
     lang: NotesLanguage,
     detailed: bool,
     digest: bool,
+    roster: &[String],
 ) -> Result<GeneratedNote, NotesError> {
     let system = prompt::notes_prompt(lang, detailed);
     let schema = prompt::notes_schema();
     let negated = prompt::negated_lines(body);
-    let base_user = prompt::notes_user_message(body, scratch, digest, &negated);
+    let base_user = prompt::notes_user_message(body, scratch, digest, &negated, roster);
     let mut user = base_user.clone();
     // Best attempt so far: fewest problems, and never an empty note.
     let mut best: Option<(usize, GeneratedNote)> = None;
@@ -214,6 +233,7 @@ async fn summarize<B: ChatBackend>(
                 problems.extend(polarity::scratch_conflicts(&note, scratch));
                 problems.extend(polarity::missing_refusals(&note, body));
                 problems.extend(polarity::self_conflicts(&note));
+                problems.extend(super::tasks::missing_tasks(&note, body));
                 // Check the notes kept negations and who-does-what. Only on
                 // the first attempt (one retry in total).
                 if problems.is_empty() && attempt == 0 {
@@ -498,6 +518,7 @@ mod tests {
             action_items: vec![],
             open_questions: vec![],
             model: String::new(),
+            speakers: Default::default(),
         }
     }
 

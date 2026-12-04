@@ -44,7 +44,11 @@ export const commands = {
       openQuestions: note.openQuestions,
       actionItems: note.actionItems,
       model: note.model,
+      speakers: note.speakers ?? {},
     }),
+  // Name or rename one speaker label ("Them", "Speaker 2"); "" restores the label.
+  setSpeakerName: (noteId: string, label: string, name: string) =>
+    invoke<void>("set_speaker_name", { noteId, label, name }),
   addActionItem: (noteId: string, text: string, assignee?: string, dueHint?: string) =>
     invoke<string>("add_action_item", { noteId, text, assignee, dueHint }),
   deleteActionItem: (id: string) => invoke<void>("delete_action_item", { id }),
@@ -109,9 +113,11 @@ export const commands = {
     model?: AnalysisModelId,
     depth?: NotesDepth,
     engine?: string,
-    cloudFallback?: boolean
+    cloudFallback?: boolean,
+    noteId?: string
   ) =>
     invoke<GeneratedNote>("generate_notes", {
+      noteId,
       transcript,
       scratch,
       model,
@@ -240,6 +246,8 @@ export interface GeneratedNote {
   openQuestions: string[];
   actionItems: GeneratedActionItem[];
   model: string;
+  /** Speaker label → real name, when known. */
+  speakers?: Record<string, string>;
 }
 
 export type NoteSource = "recorded" | "manual" | "calendar";
@@ -288,6 +296,7 @@ export interface NoteDetail {
     decisions: string[];
     openQuestions: string[];
     model: string;
+    speakers?: Record<string, string>;
   } | null;
   actionItems: StoredActionItem[];
 }

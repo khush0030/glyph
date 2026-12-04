@@ -437,6 +437,62 @@ pub async fn calendar_attendees(title: String) -> Result<Vec<String>, String> {
     Ok(best.map(|(e, _)| e.attendee_emails.clone()).unwrap_or_default())
 }
 
+/// Display names of the other attendees of the meeting a note was recorded
+/// in: the event whose title matches, nearest `at_ms` (±1 day); else the
+/// event running at `at_ms` (15 min slack). Emails become names
+/// ("vineet.shah@x.com" → "Vineet Shah"). Empty when nothing matches.
+pub async fn roster_for(title: &str, at_ms: i64) -> Vec<String> {
+    let Some(at) = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(at_ms) else { return vec![] };
+    let events = aggregate_events(at - chrono::Duration::days(1), at + chrono::Duration::days(1))
+        .await
+        .unwrap_or_default();
+    pick_roster(&events, title, at_ms)
+}
+
+pub(crate) fn pick_roster(events: &[CalendarEvent], title: &str, at_ms: i64) -> Vec<String> {
+    let needle = title.trim().to_lowercase();
+    let by_title = (!needle.is_empty())
+        .then(|| {
+            events
+                .iter()
+                .filter(|e| {
+                    let t = e.title.to_lowercase();
+                    !t.is_empty() && (t == needle || t.contains(&needle) || needle.contains(&t))
+                })
+                .min_by_key(|e| (e.start_ts - at_ms).abs())
+        })
+        .flatten();
+    const SLACK: i64 = 15 * 60 * 1000;
+    let ev = by_title.or_else(|| {
+        events
+            .iter()
+            .filter(|e| e.start_ts - SLACK <= at_ms && at_ms <= e.end_ts + SLACK && !e.attendees.is_empty())
+            .min_by_key(|e| (e.start_ts - at_ms).abs())
+    });
+    let mut out: Vec<String> = Vec::new();
+    for a in ev.map(|e| e.attendees.as_slice()).unwrap_or(&[]) {
+        let n = name_of(a);
+        if !n.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(&n)) {
+            out.push(n);
+        }
+    }
+    out
+}
+
+fn name_of(attendee: &str) -> String {
+    let a = attendee.trim();
+    let Some((local, _)) = a.split_once('@') else { return a.to_string() };
+    local
+        .split(['.', '_', '-'])
+        .filter(|p| !p.is_empty() && !p.chars().all(|c| c.is_ascii_digit()))
+        .map(|p| {
+            let mut c = p.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn tag(mut evs: Vec<CalendarEvent>, prefix: &str, label: &str) -> Vec<CalendarEvent> {
     for e in evs.iter_mut() {
         e.account = label.to_string();
@@ -602,5 +658,30 @@ mod tests {
         assert_eq!(s.state, SourceState::NeedsReconnect);
         assert!(s.last_sync_ms.is_some());
         assert_eq!(s.message.as_deref(), Some("x"));
+    }
+}
+
+#[cfg(test)]
+mod roster_tests {
+    use super::*;
+
+    fn ev(title: &str, start: i64, end: i64, people: &[&str]) -> CalendarEvent {
+        CalendarEvent {
+            id: title.into(), title: title.into(), start_ts: start, end_ts: end, link: None, platform: None,
+            attendees: people.iter().map(|s| s.to_string()).collect(), attendee_emails: vec![],
+            account: String::new(), auto_record: "ask".into(),
+        }
+    }
+
+    #[test]
+    fn matches_title_then_time_and_names_emails() {
+        let evs = vec![
+            ev("Pricing review", 1_000_000, 4_600_000, &["Rahul Shah", "priya.k@x.com"]),
+            ev("Standup", 9_000_000, 9_900_000, &["Amit"]),
+        ];
+        assert_eq!(pick_roster(&evs, "pricing review", 0), vec!["Rahul Shah", "Priya K"]);
+        // Untitled note recorded during the standup.
+        assert_eq!(pick_roster(&evs, "", 9_100_000), vec!["Amit"]);
+        assert!(pick_roster(&evs, "", 50_000_000).is_empty());
     }
 }

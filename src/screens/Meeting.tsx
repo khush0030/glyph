@@ -119,7 +119,8 @@ export default function Meeting({
           model,
           useDepth,
           engine,
-          settings.cloud_fallback === "on"
+          settings.cloud_fallback === "on",
+          noteId
         );
         await commands.saveGenerated(noteId, g);
         await reload();
@@ -192,7 +193,8 @@ export default function Meeting({
           settings.analysis_model as AnalysisModelId,
           depth,
           engine,
-          fallback
+          fallback,
+          noteId
         );
         await commands.saveGenerated(noteId, g);
       }
@@ -341,7 +343,20 @@ export default function Meeting({
           live={isRecording}
         />
       ) : (
-        <Transcript segments={displaySegments} partial="" recording={isRecording} />
+        <Transcript
+          segments={displaySegments}
+          partial=""
+          recording={isRecording}
+          names={note?.generated?.speakers ?? {}}
+          onRename={
+            note?.generated
+              ? async (label, name) => {
+                  await commands.setSpeakerName(noteId, label, name);
+                  await reload();
+                }
+              : undefined
+          }
+        />
       )}
 
       {emailOpen && note && <EmailModal note={note} onClose={() => setEmailOpen(false)} />}

@@ -103,7 +103,7 @@ MEANING FIDELITY (this meeting was in Hindi/Hinglish): render meaning, not word 
 const NOTES_PROMPT: &str = "You write meeting notes for a busy person who was in the meeting, from a speech-to-text transcript plus their own scratch notes. The notes must tell them exactly what happened and what happens next.
 
 Return ONE JSON object and nothing else:
-{\"summary\": string, \"key_points\": [string], \"decisions\": [string], \"open_questions\": [string], \"action_items\": [{\"text\": string, \"assignee\": string, \"due_hint\": string}]}
+{\"summary\": string, \"key_points\": [string], \"decisions\": [string], \"open_questions\": [string], \"action_items\": [{\"text\": string, \"assignee\": string, \"due_hint\": string}], \"speakers\": {label: name}}
 
 LANGUAGE: write every field in clear English, whatever language the meeting was in (the transcript itself is kept separately, as spoken). Keep names, places, numbers, amounts and product terms exactly as said. A Hindi term may appear in quotes with a short English gloss when its meaning matters (e.g. \"jugaad\" (workaround)). No Devanagari outside such quotes.{SOURCE_RULE} Everything you write must come from THIS transcript and scratch notes; the <...> shapes below are templates, never content.
 
@@ -120,6 +120,8 @@ action_items: every commitment or request (\"I'll send it\", \"can you check\", 
   text: starts with a verb and is specific enough to act on (a verb plus the concrete object from this meeting, never just \"Follow up\").
   assignee: the person's name exactly as it appears in the transcript or scratch notes. If only a speaker label is known, use it (\"Speaker 2\"). A commitment on a 'You:' line (\"main bhej dunga\", \"I'll send it\") belongs to \"You\"; one on a 'Them:' line belongs to the other side (use their name if the transcript gives it). WHO OWNS IT, when lines carry speaker labels: \"I will / main ... dunga / dungi\" belongs to the speaker of that line; a request (\"please send\", \"can you\", \"aap bhej dijiye\", \"bhej dena\") belongs to the person being asked, which in a two-speaker call is the OTHER speaker. Names: when one speaker addresses someone by name (\"Thanks Lekha\", \"namaste Rahul\"), that name belongs to the other speaker of a two-speaker call; use the name instead of the label everywhere once known. If the owner is still unclear, omit the field. Never use a team, role or placeholder (no \"team\", \"everyone\", \"client\", \"unknown\").
   due_hint: the deadline exactly as the transcript states it. Omit the field if none was stated; never invent a date.
+
+speakers: map each speaker label in the transcript (\"Speaker 2\", \"Them\") to the person's real name, ONLY when it is clear: they introduce themselves, the other side greets or thanks them by name, or ATTENDEES lists exactly one person and the call has two sides. Use the ATTENDEES spelling. Never map \"You\" (that is the user). Leave out any label you cannot name with confidence; {} is fine. Once a label has a name, use the name instead of the label everywhere in the notes.
 
 open_questions: only questions raised in the meeting that were left unanswered. Never invent questions. Use [] if none.
 
@@ -147,7 +149,15 @@ pub fn notes_prompt(lang: NotesLanguage, detailed: bool) -> String {
         .replace("{KP_LEN}", kp_len)
 }
 
-pub fn notes_user_message(transcript: &str, scratch: &str, digest: bool, negated: &[String]) -> String {
+pub fn notes_user_message(transcript: &str, scratch: &str, digest: bool, negated: &[String], roster: &[String]) -> String {
+    let people = if roster.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "ATTENDEES (from the calendar invite, not counting the user): {}\n\n",
+            roster.join(", ")
+        )
+    };
     let label = if digest {
         "TRANSCRIPT DIGEST (condensed from a long meeting, in order)"
     } else {
@@ -162,7 +172,7 @@ pub fn notes_user_message(transcript: &str, scratch: &str, digest: bool, negated
         )
     };
     format!(
-        "{label}:\n{}{neg}\n\nSCRATCH NOTES (typed by the user during the meeting, high priority):\n{}\n\nReturn the JSON object now.",
+        "{people}{label}:\n{}{neg}\n\nSCRATCH NOTES (typed by the user during the meeting, high priority):\n{}\n\nReturn the JSON object now.",
         if transcript.trim().is_empty() { "(none)" } else { transcript.trim() },
         if scratch.trim().is_empty() { "(none)" } else { scratch.trim() },
     )
@@ -226,6 +236,8 @@ pub fn notes_schema() -> Value {
                     "required": ["text"]
                 }
             }
+        ,
+            "speakers": { "type": "object", "additionalProperties": { "type": "string" } }
         },
         "required": ["summary", "key_points", "decisions", "open_questions", "action_items"]
     })

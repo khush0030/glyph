@@ -123,7 +123,8 @@ export function useRecordingController(): RecordingController {
             fresh.analysis_model as AnalysisModelId,
             fresh.notes_depth as NotesDepth,
             engine,
-            fallback
+            fallback,
+            id
           );
           await commands.saveGenerated(id, g);
         } catch (e) {

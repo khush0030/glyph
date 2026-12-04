@@ -467,11 +467,16 @@ mod tests {
         }
         let backend = crate::notes::llm::OpenAiCompat::sarvam(key, "sarvam-105b".into());
         let t = std::time::Instant::now();
-        let n = crate::notes::pipeline::generate(
+        // GLYPH_TEST_ROSTER="Rahul Shah,Priya" stands in for calendar attendees.
+        let roster: Vec<String> = std::env::var("GLYPH_TEST_ROSTER")
+            .map(|r| r.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+            .unwrap_or_default();
+        let n = crate::notes::pipeline::generate_with_roster(
             &backend,
             &format!("E2E — transcript\n\n{text}"),
             "",
             crate::notes::pipeline::Options { detailed: false, skip_proofread: false },
+            &roster,
         )
         .await
         .expect("Sarvam notes");

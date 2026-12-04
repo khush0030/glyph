@@ -171,6 +171,7 @@ pub struct GeneratedStored {
     decisions: Vec<String>,
     open_questions: Vec<String>,
     model: String,
+    speakers: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -324,6 +325,7 @@ pub fn get_note(db: State<'_, Db>, id: String) -> Result<NoteDetail, String> {
                     .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
                     .unwrap_or_default(),
                 model,
+                speakers: speakers_of(&v),
             })
         });
 
@@ -419,11 +421,13 @@ pub fn save_generated(
     open_questions: Vec<String>,
     action_items: Vec<ActionItemIn>,
     model: String,
+    speakers: Option<std::collections::BTreeMap<String, String>>,
 ) -> Result<(), String> {
     let mut conn = db.0.lock().map_err(|e| e.to_string())?;
     let json = serde_json::json!({
         "summary": summary, "keyPoints": key_points, "decisions": decisions,
-        "openQuestions": open_questions, "model": model
+        "openQuestions": open_questions, "model": model,
+        "speakers": speakers.unwrap_or_default()
     })
     .to_string();
     let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -453,6 +457,69 @@ pub fn save_generated(
     tx.commit().map_err(|e| e.to_string())?;
     export_notes_md(&conn, &note_id, &summary, &key_points, &decisions, &open_questions, &action_items, &model);
     Ok(())
+}
+
+fn speakers_of(v: &serde_json::Value) -> std::collections::BTreeMap<String, String> {
+    v.get("speakers")
+        .and_then(|s| s.as_object())
+        .map(|o| o.iter().filter_map(|(k, x)| x.as_str().map(|n| (k.clone(), n.to_string()))).collect())
+        .unwrap_or_default()
+}
+
+/// Name (or rename) one speaker label on a note. Rewrites the stored notes
+/// and AI/manual action-item owners from the old name (or label) to the new
+/// one. An empty name removes the mapping and puts the label back.
+#[tauri::command]
+pub fn set_speaker_name(db: State<'_, Db>, note_id: String, label: String, name: String) -> Result<(), String> {
+    use crate::notes::{speakers, GeneratedNote};
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    let json: String = conn
+        .query_row("SELECT markdown FROM generated_notes WHERE note_id = ?1", params![note_id], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    let v: serde_json::Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+    let mut note: GeneratedNote = serde_json::from_value(serde_json::json!({
+        "summary": v.get("summary").cloned().unwrap_or_default(),
+        "keyPoints": v.get("keyPoints").cloned().unwrap_or(serde_json::json!([])),
+        "decisions": v.get("decisions").cloned().unwrap_or(serde_json::json!([])),
+        "openQuestions": v.get("openQuestions").cloned().unwrap_or(serde_json::json!([])),
+        "actionItems": [],
+        "model": v.get("model").cloned().unwrap_or_default(),
+    }))
+    .map_err(|e| e.to_string())?;
+    let prev = speakers_of(&v);
+    let name = name.trim().to_string();
+    let old = prev.get(&label).cloned().unwrap_or_else(|| label.clone());
+    let new = if name.is_empty() { label.clone() } else { name.clone() };
+    if old == new {
+        return Ok(());
+    }
+    let mut map = std::collections::BTreeMap::new();
+    map.insert(label.clone(), new.clone());
+    let mut prev_one = std::collections::BTreeMap::new();
+    prev_one.insert(label.clone(), old.clone());
+    speakers::apply(&mut note, &map, Some(&prev_one));
+    let mut all = prev;
+    if name.is_empty() {
+        all.remove(&label);
+    } else {
+        all.insert(label, name);
+    }
+    let out = serde_json::json!({
+        "summary": note.summary, "keyPoints": note.key_points, "decisions": note.decisions,
+        "openQuestions": note.open_questions, "model": note.model, "speakers": all
+    })
+    .to_string();
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    tx.execute("UPDATE generated_notes SET markdown = ?2 WHERE note_id = ?1", params![note_id, out])
+        .map_err(|e| e.to_string())?;
+    tx.execute(
+        "UPDATE action_items SET assignee = ?3 WHERE note_id = ?1 AND assignee = ?2",
+        params![note_id, old, new],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.execute("UPDATE notes SET updated_at = ?2 WHERE id = ?1", params![note_id, now_ms()])
+        .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
 }
 
 /// A filesystem-safe slug from a meeting title (for PDF filenames).

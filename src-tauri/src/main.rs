@@ -109,6 +109,7 @@ fn main() {
             store::notes_cmds::save_scratch,
             store::notes_cmds::save_segments,
             store::notes_cmds::save_generated,
+            store::notes_cmds::set_speaker_name,
             store::notes_cmds::add_action_item,
             store::notes_cmds::delete_action_item,
             store::notes_cmds::set_recording_result,
