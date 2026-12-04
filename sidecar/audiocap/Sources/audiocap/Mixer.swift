@@ -21,11 +21,13 @@ final class Mixer {
     private var sysConverter: AVAudioConverter?
     private let outFormat: AVAudioFormat
 
-    private let onFrame: ([Int16], Float) -> Void
+    /// (mixed samples, mixed RMS, mic RMS, system RMS). The per-track levels let
+    /// Glyph tell "you" (mic) from "them" (call audio) per frame.
+    private let onFrame: ([Int16], Float, Float, Float) -> Void
     private var timer: DispatchSourceTimer?
     private let pullQueue = DispatchQueue(label: "ai.oltaflock.glyph.mixer")
 
-    init(onFrame: @escaping ([Int16], Float) -> Void) {
+    init(onFrame: @escaping ([Int16], Float, Float, Float) -> Void) {
         self.onFrame = onFrame
         self.outFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -116,14 +118,18 @@ final class Mixer {
 
         var mixed = [Int16](repeating: 0, count: frameSamples)
         var sumSq: Float = 0
+        var micSq: Float = 0
+        var sysSq: Float = 0
         for i in 0..<frameSamples {
+            micSq += mic[i] * mic[i]
+            sysSq += sys[i] * sys[i]
             let s = mic[i] + sys[i]
             let clamped = max(-1.0, min(1.0, s)) // light clipping guard
             sumSq += clamped * clamped
             mixed[i] = Int16(clamped * Float(Int16.max))
         }
-        let rms = (sumSq / Float(frameSamples)).squareRoot()
-        onFrame(mixed, rms)
+        let n = Float(frameSamples)
+        onFrame(mixed, (sumSq / n).squareRoot(), (micSq / n).squareRoot(), (sysSq / n).squareRoot())
     }
 
     /// Remove up to `n` samples from the front of `q`, zero-padding to `n`.

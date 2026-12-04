@@ -17,6 +17,8 @@
 //! It never rewrites words: only noise is removed. Turning any leftover
 //! Hindi into English is pass 1's job (notes/pipeline.rs).
 
+pub mod sides;
+
 use crate::whisper::Seg;
 
 /// One transcript line with an optional speaker label.
@@ -161,6 +163,9 @@ fn split_speaker(text: &str) -> (Option<String>, String) {
             if w.eq_ignore_ascii_case("speaker") && n.chars().all(|c| c.is_ascii_digit()) {
                 return (Some(format!("Speaker {n}")), rest.trim().to_string());
             }
+        }
+        if head == "You" || head == "Them" {
+            return (Some(head.to_string()), rest.trim().to_string());
         }
     }
     (None, t.to_string())
@@ -451,6 +456,9 @@ fn relabel_speakers(mut lines: Vec<Line>) -> Vec<Line> {
     }
     for l in &mut lines {
         if let Some(s) = &l.speaker {
+            if s == "You" || s == "Them" {
+                continue; // channel labels, not STT ids
+            }
             if let Some(i) = order.iter().position(|o| o == s) {
                 l.speaker = Some(format!("Speaker {}", i + 1));
             }

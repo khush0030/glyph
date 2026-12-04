@@ -110,12 +110,19 @@ pub fn start_recording(app: AppHandle, source: String) -> Result<String, String>
         format!("could not create recording file: {e}")
     })?;
 
+    // Per-frame mic / system levels (two f32 LE per 100 ms frame) beside the
+    // WAV; used after transcription to label lines You / Them. Best-effort.
+    let act = std::fs::File::create(act_path(&wav_str))
+        .map(std::io::BufWriter::new)
+        .map_err(|e| tracing::warn!("activity file create failed: {e}"))
+        .ok();
+
     tracing::info!("start_recording (source={source}) → {wav_str}");
     let (rx, child) = spawn_sidecar(&app)?;
 
     let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
     let (done_tx, done_rx) = oneshot::channel();
-    tauri::async_runtime::spawn(pipeline(app.clone(), id, rx, wav, done_tx));
+    tauri::async_runtime::spawn(pipeline(app.clone(), id, rx, wav, act, done_tx));
 
     *guard = Some(Session {
         id,
@@ -211,6 +218,7 @@ async fn pipeline(
     id: u64,
     mut rx: tauri::async_runtime::Receiver<CommandEvent>,
     mut wav: wav::WavWriter,
+    mut act: Option<std::io::BufWriter<std::fs::File>>,
     done: oneshot::Sender<()>,
 ) {
     emit_state(&app, "recording");
@@ -219,7 +227,7 @@ async fn pipeline(
 
     loop {
         let started = Instant::now();
-        let code = consume(&app, &mut rx, &mut wav).await;
+        let code = consume(&app, &mut rx, &mut wav, &mut act).await;
         if started.elapsed() > HEALTHY_RUN {
             restarts = 0;
         }
@@ -258,6 +266,10 @@ async fn pipeline(
 
     if let Err(e) = wav.finalize() {
         tracing::error!("audio: WAV finalize failed: {e}");
+    }
+    if let Some(mut a) = act.take() {
+        use std::io::Write;
+        let _ = a.flush();
     }
     if interrupted {
         // Leave the session in place (child = None) so the UI's Stop still
@@ -306,6 +318,7 @@ async fn consume(
     app: &AppHandle,
     rx: &mut tauri::async_runtime::Receiver<CommandEvent>,
     wav: &mut wav::WavWriter,
+    act: &mut Option<std::io::BufWriter<std::fs::File>>,
 ) -> Option<i32> {
     let mut out_buf: Vec<u8> = Vec::new();
     let mut err_buf: Vec<u8> = Vec::new();
@@ -316,6 +329,16 @@ async fn consume(
                 out_buf.extend_from_slice(&bytes);
                 drain_lines(&mut out_buf, |line| {
                     if let Some(pcm) = decode_pcm(line) {
+                        if let Some(a) = act.as_mut() {
+                            use std::io::Write;
+                            let (m, sy) = decode_levels(line);
+                            let mut b = [0u8; 8];
+                            b[..4].copy_from_slice(&m.to_le_bytes());
+                            b[4..].copy_from_slice(&sy.to_le_bytes());
+                            if a.write_all(&b).is_err() {
+                                *act = None;
+                            }
+                        }
                         if let Err(e) = wav.write_pcm(&pcm) {
                             if !wav_failed {
                                 tracing::error!("audio: WAV write failed: {e}");
@@ -358,6 +381,21 @@ pub(crate) fn drain_lines(buf: &mut Vec<u8>, mut cb: impl FnMut(&[u8])) {
     if start > 0 {
         buf.drain(..start);
     }
+}
+
+/// `rec-123.wav` → `rec-123.act` (per-frame mic/system levels).
+pub fn act_path(wav_path: &str) -> String {
+    match wav_path.strip_suffix(".wav") {
+        Some(stem) => format!("{stem}.act"),
+        None => format!("{wav_path}.act"),
+    }
+}
+
+/// Mic / system RMS carried on a pcm line (0 when absent: older sidecar).
+pub(crate) fn decode_levels(line: &[u8]) -> (f32, f32) {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(line) else { return (0.0, 0.0) };
+    let f = |k: &str| v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
+    (f("m"), f("s"))
 }
 
 /// A `{"kind":"pcm","b64":...}` line → raw PCM bytes. Odd-length payloads are

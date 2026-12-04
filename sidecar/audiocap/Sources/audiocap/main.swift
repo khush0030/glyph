@@ -69,9 +69,9 @@ if let path = args.wavPath {
 }
 
 // Mixer emits 100 ms frames; route to WAV or stdout, and report level.
-let mixer = Mixer { samples, rms in
+let mixer = Mixer { samples, rms, micRms, sysRms in
     wav?.write(samples)
-    frames?.write(samples)
+    frames?.write(samples, mic: micRms, sys: sysRms)
     Log.level(rms)
 }
 

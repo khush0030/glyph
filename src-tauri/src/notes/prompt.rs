@@ -73,7 +73,7 @@ pub fn detect_language(transcript: &str) -> NotesLanguage {
 pub const PROOFREAD_PROMPT: &str = "You proofread one chunk of a speech-to-text meeting transcript. The transcript should be clean English (the original speech is stored separately).
 
 Rules:
-1. Output the SAME lines in the SAME order, one output line per input line. Keep any 'Speaker N:' prefix exactly.
+1. Output the SAME lines in the SAME order, one output line per input line. Keep any 'Speaker N:', 'You:' or 'Them:' prefix exactly.
 2. Fix obvious recognition errors, spelling and punctuation using context. Remove filler sounds (um, uh, hmm) and stutters.
 3. If a line is still in Hindi or Hinglish, render its meaning in natural English. Keep every negation (नहीं / nahi / mat = NOT) and keep who does what (मैं / main = I, आप / aap = you, वो / woh = he/she/they, हम / apan = we). Keep names, places, numbers and product terms as said.
 4. Never summarise, add, reorder or drop information. If a line is garbled and you cannot tell what was said, copy it unchanged.
@@ -95,6 +95,7 @@ const HINDI_FIDELITY: &str = "
 
 MEANING FIDELITY (this meeting was in Hindi/Hinglish): render meaning, not word order.
 - Keep every negation. नहीं / नही / मत / ना / nahi / mat flip the meaning: \"मैं तो नहीं रुकूंगा\" = \"I will NOT stay\"; \"woh nahi aayega\" = \"he will NOT come\".
+- 'You:' lines were said by the user (their own microphone); 'Them:' lines by the other side of the call. These labels come from the audio and are reliable: never credit a 'Them:' line to the user or a 'You:' line to someone else.
 - Keep who does what. मैं / main = the speaker, आप / aap / tum = the listener, वो / woh = a third person, अपन / hum = we. Do not move an action to a different person.
 - Questions stay questions (क्या / kya / ...?): do not turn \"9 बजे?\" into a decision.
 - If you cannot tell who said or will do something, leave the owner out rather than guess.";
@@ -117,7 +118,7 @@ decisions: only things that were actually settled or agreed (\"final hai\", \"le
 
 action_items: every commitment or request (\"I'll send it\", \"can you check\", \"bhej dena\", \"kar dunga\").
   text: starts with a verb and is specific enough to act on (a verb plus the concrete object from this meeting, never just \"Follow up\").
-  assignee: the person's name exactly as it appears in the transcript or scratch notes. If only a speaker label is known, use it (\"Speaker 2\"). If the owner is unclear, omit the field. Never use a team, role or placeholder (no \"team\", \"everyone\", \"client\", \"unknown\").
+  assignee: the person's name exactly as it appears in the transcript or scratch notes. If only a speaker label is known, use it (\"Speaker 2\"). A commitment on a 'You:' line (\"main bhej dunga\", \"I'll send it\") belongs to \"You\"; one on a 'Them:' line belongs to the other side (use their name if the transcript gives it). If the owner is unclear, omit the field. Never use a team, role or placeholder (no \"team\", \"everyone\", \"client\", \"unknown\").
   due_hint: the deadline exactly as the transcript states it. Omit the field if none was stated; never invent a date.
 
 open_questions: only questions raised in the meeting that were left unanswered. Never invent questions. Use [] if none.

@@ -248,6 +248,7 @@ pub async fn transcribe_recording(
     };
     // Same deterministic cleanup on both engines (loops, partial dups,
     // silence hallucinations, speaker renumbering); original_text is kept.
+    let segs = crate::transcript::sides::label_from_file(segs, &wav_path);
     let segs = crate::transcript::clean_segments(segs);
     let _ = app.emit(
         events::RECORDING_STATUS,
