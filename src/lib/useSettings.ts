@@ -15,6 +15,7 @@ export const DEFAULTS: SettingsMap = {
   detect_meetings: "on",
   audio_retention: "keep",
   auto_disclosure: "off",
+  voice_memory: "on",
   theme: "system",
   onboarded: "no",
 };

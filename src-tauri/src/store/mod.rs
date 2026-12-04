@@ -35,6 +35,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../../migrations/0001_init.sql")),
     (2, include_str!("../../migrations/0002_soft_delete.sql")),
     (3, include_str!("../../migrations/0003_original_text.sql")),
+    (4, include_str!("../../migrations/0004_voices.sql")),
 ];
 
 /// Open (creating if needed) the Glyph database at `db_path` and apply the
@@ -254,7 +255,9 @@ pub(crate) mod tests {
         assert!(has_column(&conn, "notes", "deleted_at").unwrap());
         assert!(has_column(&conn, "segments", "original_text").unwrap());
         let v: i64 = conn.query_row("SELECT MAX(version) FROM schema_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 3);
+        assert_eq!(v, 4);
+        let voices: i64 = conn.query_row("SELECT COUNT(*) FROM voices", [], |r| r.get(0)).unwrap();
+        assert_eq!(voices, 0);
     }
 
     #[test]

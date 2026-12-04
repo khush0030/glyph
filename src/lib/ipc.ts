@@ -6,6 +6,13 @@ import { listen, type EventCallback } from "@tauri-apps/api/event";
 
 import type { RecordMode } from "../core/AudioSource";
 
+export interface VoiceInfo {
+  name: string;
+  /** How many recordings this voice was learned from. */
+  samples: number;
+  updatedAt: number;
+}
+
 // ---- Commands (frontend → Rust) -------------------------------------------
 export const commands = {
   startRecording: (source: RecordMode, eventId?: string) =>
@@ -49,6 +56,9 @@ export const commands = {
   // Name or rename one speaker label ("Them", "Speaker 2"); "" restores the label.
   setSpeakerName: (noteId: string, label: string, name: string) =>
     invoke<void>("set_speaker_name", { noteId, label, name }),
+  // Remembered voices (on-device speaker embeddings, one per named person).
+  listVoices: () => invoke<VoiceInfo[]>("list_voices"),
+  deleteVoice: (name: string) => invoke<void>("delete_voice", { name }),
   addActionItem: (noteId: string, text: string, assignee?: string, dueHint?: string) =>
     invoke<string>("add_action_item", { noteId, text, assignee, dueHint }),
   deleteActionItem: (id: string) => invoke<void>("delete_action_item", { id }),

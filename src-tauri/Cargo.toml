@@ -31,6 +31,7 @@ getrandom = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 whisper-rs = { version = "0.14", features = ["metal"] }
 chrono-tz = "0.10"
+sherpa-rs = { version = "0.6.8", default-features = false, features = ["download-binaries", "static"] }
 
 [features]
 # Tauri v2: custom-protocol is enabled for release builds by the CLI.
