@@ -1,6 +1,7 @@
 import Brand from "./Brand";
 import { DashboardIcon, CalendarIcon, NotesIcon, SettingsIcon, SunIcon, MoonIcon, LockIcon } from "./Icons";
 import { IconButton, Kbd, RecDot } from "./ui";
+import { PingDot } from "./pop";
 import type { Page } from "../App";
 import { useTheme } from "../lib/useTheme";
 
@@ -52,7 +53,7 @@ export default function Sidebar({
             onClick={onRecord}
             className="group w-full flex items-center gap-[9px] h-[34px] px-3 rounded-[8px] bg-surface border border-line text-ink text-[14px] font-medium shadow-card hover:border-faint/60 transition-colors"
           >
-            <span className="w-[8px] h-[8px] rounded-full bg-rec" /> New recording
+            <PingDot /> New recording
             <span className="ml-auto opacity-0 group-hover:opacity-100 transition-opacity">
               <Kbd>⇧⌘R</Kbd>
             </span>
@@ -70,10 +71,10 @@ export default function Sidebar({
               onClick={() => onNavigate(p)}
               aria-current={on ? "page" : undefined}
               className={`group flex items-center gap-[10px] h-[30px] px-[10px] rounded-[7px] text-[14px] w-full text-left transition-colors ${
-                on ? "bg-ink/[0.07] text-ink font-medium" : "text-muted hover:text-ink hover:bg-ink/[0.04]"
+                on ? "bg-indigo-soft text-indigo font-medium" : "text-muted hover:text-ink hover:bg-ink/[0.04]"
               }`}
             >
-              <Icon className={`w-[16px] h-[16px] shrink-0 ${on ? "text-ink" : "text-faint group-hover:text-muted"}`} />
+              <Icon className={`w-[16px] h-[16px] shrink-0 ${on ? "text-indigo" : "text-faint group-hover:text-muted"}`} />
               {label}
               <span className="ml-auto text-[11.5px] text-faint opacity-0 group-hover:opacity-100 transition-opacity">{key}</span>
             </button>

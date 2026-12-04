@@ -161,8 +161,13 @@ export function Empty({
   action?: ReactNode;
 }) {
   return (
-    <div className="border border-dashed border-line rounded-r px-8 py-10 flex flex-col items-center text-center">
-      {icon && <div className="text-faint mb-3">{icon}</div>}
+    <div className="relative overflow-hidden bg-surface border border-line rounded-r px-8 py-10 flex flex-col items-center text-center">
+      <div className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-72 h-44 rounded-full bg-indigo opacity-[0.07] blur-2xl" />
+      {icon && (
+        <div className="relative w-[44px] h-[44px] rounded-[13px] grid place-items-center bg-indigo-soft text-indigo mb-4">
+          {icon}
+        </div>
+      )}
       <div className="font-serif text-[19px] text-ink">{title}</div>
       {body && <div className="text-small text-muted mt-[6px] max-w-[360px]">{body}</div>}
       {action && <div className="mt-5">{action}</div>}
