@@ -3,15 +3,14 @@ import { fmtClock } from "../lib/useCalendar";
 import type { CalendarEvent } from "../lib/ipc";
 
 const platformColor = (p: string | null): string => {
-  if (!p) return "#A4A1B2";
-  if (p.includes("Meet")) return "#2F9E6B";
-  if (p.includes("Zoom")) return "#4087E5";
-  if (p.includes("Teams")) return "#5A4BD4";
-  return "#A4A1B2";
+  if (!p) return "rgb(var(--c-faint))";
+  if (p.includes("Meet")) return "#2E8058";
+  if (p.includes("Zoom")) return "#3B7BD4";
+  if (p.includes("Teams")) return "#5B5FC7";
+  return "rgb(var(--c-faint))";
 };
 
-// One meeting row from Google Calendar. Internal/Client typing isn't known from
-// the calendar yet, so no tag is shown unless inferable.
+// One meeting row from Google Calendar.
 export default function CalendarEventRow({
   ev,
   showRecord = false,
@@ -28,21 +27,19 @@ export default function CalendarEventRow({
   const { t, ampm } = fmtClock(ev.startTs);
   const durMin = Math.max(0, Math.round((ev.endTs - ev.startTs) / 60000));
   return (
-    <div className="flex items-center gap-4 px-[18px] py-[15px] border-b border-line-soft last:border-b-0">
-      <div className="min-w-[64px]">
-        <div className="text-[14.5px] font-bold">{t}</div>
-        <div className="text-[11.5px] text-faint font-medium">{ampm}</div>
+    <div className="flex items-center gap-5 px-5 py-[14px]">
+      <div className="w-[62px] shrink-0 tabular-nums">
+        <span className="text-[14px] font-medium text-ink">{t}</span>
+        <span className="text-[11px] text-faint ml-[3px]">{ampm}</span>
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-[14.5px] font-semibold truncate">{ev.title}</div>
-        <div className="text-[12.5px] text-muted mt-[3px] flex items-center gap-[10px] flex-wrap">
-          <Badge color={platformColor(ev.platform)}>
-            {ev.platform ?? "No video link"}
-          </Badge>
-          {durMin > 0 && <span>· {durMin} min</span>}
-          {ev.attendees.length > 0 && (
-            <span className="truncate">· {ev.attendees.slice(0, 3).join(", ")}</span>
-          )}
+        <div className="text-[14px] font-medium text-ink truncate">{ev.title}</div>
+        <div className="text-[12px] text-muted mt-[3px] flex items-center gap-2 min-w-0">
+          <Badge color={platformColor(ev.platform)}>{ev.platform ?? "No video link"}</Badge>
+          {durMin > 0 && <span className="text-faint">·</span>}
+          {durMin > 0 && <span>{durMin} min</span>}
+          {ev.attendees.length > 0 && <span className="text-faint">·</span>}
+          {ev.attendees.length > 0 && <span className="truncate">{ev.attendees.slice(0, 3).join(", ")}</span>}
         </div>
       </div>
       {ev.link && (
@@ -51,14 +48,12 @@ export default function CalendarEventRow({
           title="Auto-record"
           value={autoRecord ? (autoRecord === "auto" ? 1 : 0) : undefined}
           initial={autoRecord === "auto" ? 1 : 0}
-          onChange={
-            onAutoRecordChange ? (i) => onAutoRecordChange(i === 1 ? "auto" : "ask") : undefined
-          }
+          onChange={onAutoRecordChange ? (i) => onAutoRecordChange(i === 1 ? "auto" : "ask") : undefined}
         />
       )}
       {showRecord && (
         <Btn sm onClick={onRecord}>
-          Record
+          <span className="w-[6px] h-[6px] rounded-full bg-rec" /> Record
         </Btn>
       )}
     </div>

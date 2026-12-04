@@ -12,6 +12,8 @@ export interface RecordingController {
   /** recording / reconnecting (audio helper restarting) / interrupted / idle. */
   phase: RecordingPhase;
   elapsed: number;
+  /** Live input level 0..1 (RMS) for the level meter; optional for mocks. */
+  level?: number;
   /** User-facing error text; never a raw backend message. */
   error: string | null;
   /** Non-error heads-up, e.g. "recording stopped unexpectedly, audio saved". */
@@ -152,6 +154,7 @@ export function useRecordingController(): RecordingController {
     recording: rec.recording,
     phase: rec.phase,
     elapsed: rec.elapsed,
+    level: rec.level,
     error: stopError ?? rec.error,
     notice,
     transcribing,

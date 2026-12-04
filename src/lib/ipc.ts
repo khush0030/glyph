@@ -153,7 +153,26 @@ export const commands = {
   promptRecord: (payload: PromptPayload) => invoke<void>("prompt_record", { payload }),
   // Join detection on/off (persist the setting separately via setSettings).
   detectSetEnabled: (enabled: boolean) => invoke<void>("detect_set_enabled", { enabled }),
+
+  // Menu-bar item: push what it should show (recording, elapsed, next meeting, engine).
+  trayUpdate: (status: TrayStatus) => invoke<void>("tray_update", { status }),
 };
+
+export interface TrayStatus {
+  recording: boolean;
+  transcribing: boolean;
+  elapsedSec: number;
+  nextTitle: string | null;
+  nextTime: string | null;
+  /** "local" or "cloud" (from get_engine). */
+  engine: string;
+}
+
+/** Menu-bar click forwarded to the main window. */
+export interface TrayAction {
+  action: "toggle-record" | "open" | "settings" | "engine";
+  value: string | null;
+}
 
 export interface CalendarEvent {
   id: string;
@@ -295,6 +314,7 @@ export const EVENTS = {
   promptRecord: "prompt://record",
   localDownload: "local://download",
   engineChanged: "engine://changed",
+  trayAction: "tray://action",
 } as const;
 
 export type Engine = "local" | "cloud";

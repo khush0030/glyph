@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { Badge } from "./components/ui";
+import { BrandMark } from "./components/Brand";
 import { commands, on, EVENTS, type PromptPayload } from "./lib/ipc";
 import { fmtClock } from "./lib/useCalendar";
 import { useTheme } from "./lib/useTheme";
 
 const AUTO_HIDE_MS = 60_000;
 const PLATFORM_COLORS: Record<string, string> = {
-  Zoom: "#2D8CFF",
-  Teams: "#6264A7",
-  "Google Meet": "#2F9E6B",
-  "Web call": "#2F9E6B",
+  Zoom: "#3B7BD4",
+  Teams: "#5B5FC7",
+  "Google Meet": "#2E8058",
+  "Web call": "#2E8058",
 };
 
 /** Root of the always-on-top `prompt` window. Shows the card pushed by Rust
@@ -99,40 +100,43 @@ export default function PromptWindow() {
 
   return (
     <div className="h-screen w-screen p-2">
-      <div className="h-full bg-surface border border-line rounded-[16px] shadow-[0_24px_70px_rgba(26,24,35,.28)] p-[14px] flex flex-col animate-fade">
-        <div className="flex items-center gap-[7px] mb-[6px]">
-          <span className="w-[8px] h-[8px] rounded-full bg-rec animate-pulse-dot" />
-          <span className="text-[11px] font-bold tracking-[0.6px] uppercase text-rec">
-            {p.kind === "detected" ? "Meeting detected" : "Meeting starting"}
+      <div className="h-full bg-surface/95 backdrop-blur-xl border border-line rounded-[14px] shadow-pop px-4 py-[13px] flex flex-col animate-fade">
+        <div className="flex items-center gap-2">
+          <BrandMark size={16} />
+          <span className="text-micro font-medium text-muted">
+            {p.kind === "detected" ? "Call detected" : "Meeting starting"}
           </span>
-        </div>
-        <div className="text-[14.5px] font-bold truncate">{p.title}</div>
-        <div className="text-[12px] text-muted truncate mb-auto">
-          {p.platform && (
-            <Badge color={PLATFORM_COLORS[p.platform] ?? "#70695F"}>{p.platform}</Badge>
+          {when && (
+            <span className="ml-auto text-micro text-faint tabular-nums">
+              {when.t} {when.ampm}
+            </span>
           )}
-          {when && <span> · {when.t} {when.ampm}</span>}
+        </div>
+        <div className="font-serif text-[18px] leading-[1.25] text-ink truncate mt-[9px]">{p.title}</div>
+        <div className="text-[12px] text-muted truncate mt-[3px] mb-auto flex items-center gap-2">
+          {p.platform && <Badge color={PLATFORM_COLORS[p.platform] ?? "#8A8275"}>{p.platform}</Badge>}
+          {p.platform && p.attendees.length > 0 && <span className="text-faint">·</span>}
           {p.attendees.length > 0 && (
-            <span>
-              {" "}· {p.attendees.slice(0, 2).join(", ")}
+            <span className="truncate">
+              {p.attendees.slice(0, 2).join(", ")}
               {extra > 0 && ` +${extra}`}
             </span>
           )}
         </div>
-        <div className="flex gap-2 mt-[10px]">
+        <div className="flex gap-2 mt-3">
           <button
             type="button"
             onClick={record}
-            className="flex-1 flex items-center justify-center gap-[7px] bg-indigo text-white font-semibold text-[13px] py-[8px] rounded-[10px] hover:bg-indigo-deep transition-colors"
+            className="flex-1 flex items-center justify-center gap-[7px] h-[32px] bg-ink text-bg text-[13px] font-medium rounded-[8px] hover:bg-ink/85 transition-colors"
           >
-            <span className="w-2 h-2 rounded-full bg-white" /> Record
+            <span className="w-[7px] h-[7px] rounded-full bg-rec" /> Record
           </button>
           <button
             type="button"
             onClick={dismiss}
-            className="font-semibold text-[13px] px-[14px] py-[8px] rounded-[10px] border border-line text-muted hover:border-faint"
+            className="h-[32px] px-4 text-[13px] rounded-[8px] text-muted hover:text-ink hover:bg-ink/[0.05] transition-colors"
           >
-            Dismiss
+            Not now
           </button>
         </div>
       </div>

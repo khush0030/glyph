@@ -1,4 +1,5 @@
 import { isDevanagari, type Segment } from "../lib/useTranscript";
+import { Empty } from "./ui";
 
 function fmtTime(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -7,9 +8,8 @@ function fmtTime(ms: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-// Transcript: committed segments (Sarvam cloud or local Whisper) plus the in-progress
-// partial. Devanagari lines keep their script via the .dev font — never
-// translated. When there are no live segments yet, shows a hint.
+// Transcript: committed segments plus the in-progress partial. Devanagari lines
+// keep their script via the .dev font — never translated.
 export default function Transcript({
   segments,
   partial,
@@ -19,47 +19,39 @@ export default function Transcript({
   partial: string;
   recording: boolean;
 }) {
-  const empty = segments.length === 0 && !partial;
+  if (segments.length === 0 && !partial) {
+    return (
+      <Empty
+        title={recording ? "Listening…" : "No transcript yet"}
+        body={
+          recording
+            ? "The transcript is written when you stop recording."
+            : "Record this meeting and the full transcript will appear here."
+        }
+      />
+    );
+  }
 
   return (
-    <div className="bg-surface border border-line rounded-r shadow-card px-6 py-[22px] max-w-[720px]">
-      {empty && (
-        <div className="text-[13.5px] text-faint">
-          {recording
-            ? "Recording… the transcript is generated when you stop."
-            : "No transcript yet. Start recording — it's transcribed when you stop."}
-        </div>
-      )}
-
+    <div className="selectable space-y-[14px]">
       {segments.map((seg, i) => (
-        <div key={i} className="flex gap-[13px] mb-4">
-          <div className="text-[12px] text-faint w-[40px] shrink-0 pt-[1px] tabular-nums">
-            {fmtTime(seg.startMs)}
-          </div>
-          <div
+        <div key={i} className="grid grid-cols-[48px_1fr] gap-4">
+          <div className="text-[11.5px] text-faint pt-[4px] tabular-nums">{fmtTime(seg.startMs)}</div>
+          <p
             className={`text-prose ${
-              isDevanagari(seg.text)
-                ? "dev text-[14px] leading-[1.7]"
-                : "text-[14.5px] leading-[1.55]"
+              isDevanagari(seg.text) ? "dev text-[14.5px] leading-[1.75]" : "font-serif text-[16px] leading-[1.6]"
             }`}
           >
             {seg.text}
-          </div>
+          </p>
         </div>
       ))}
-
       {partial && (
-        <div className="flex gap-[13px]">
-          <div className="text-[12px] text-faint w-[40px] shrink-0 pt-[1px]">·</div>
-          <div
-            className={`text-faint ${
-              isDevanagari(partial)
-                ? "dev text-[14px] leading-[1.7]"
-                : "text-[14.5px] leading-[1.55]"
-            }`}
-          >
+        <div className="grid grid-cols-[48px_1fr] gap-4">
+          <div className="text-[11.5px] text-faint pt-[4px]">·</div>
+          <p className={`text-faint ${isDevanagari(partial) ? "dev text-[14.5px] leading-[1.75]" : "font-serif text-[16px] leading-[1.6]"}`}>
             {partial}
-          </div>
+          </p>
         </div>
       )}
     </div>

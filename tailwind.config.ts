@@ -1,9 +1,8 @@
 import type { Config } from "tailwindcss";
 
-// Color tokens are CSS variables (space-separated RGB channels) so the same
-// utility classes (`bg-bg`, `text-ink`, `border-line`…) flip between the light
-// and dark palettes defined in src/index.css. Light values lifted verbatim from
-// design/mockup.html :root — do not redesign.
+// Glyph "Quiet paper" design system. Colour tokens are CSS variables
+// (space-separated RGB channels) defined in src/index.css so the same utility
+// classes (`bg-bg`, `text-ink`, `border-line`…) flip between light and dark.
 const c = (v: string) => `rgb(var(${v}) / <alpha-value>)`;
 
 export default {
@@ -14,6 +13,8 @@ export default {
       colors: {
         bg: c("--c-bg"),
         surface: c("--c-surface"),
+        sidebar: c("--c-sidebar"),
+        sunken: c("--c-sunken"),
         ink: c("--c-ink"),
         prose: c("--c-prose"),
         muted: c("--c-muted"),
@@ -23,6 +24,10 @@ export default {
         indigo: c("--c-indigo"),
         "indigo-deep": c("--c-indigo-deep"),
         "indigo-soft": c("--c-indigo-soft"),
+        // `accent*` are aliases of the indigo tokens; prefer them in new code.
+        accent: c("--c-indigo"),
+        "accent-deep": c("--c-indigo-deep"),
+        "accent-soft": c("--c-indigo-soft"),
         lime: c("--c-lime"),
         "lime-deep": c("--c-lime-deep"),
         rec: c("--c-rec"),
@@ -33,16 +38,36 @@ export default {
         "amber-soft": c("--c-amber-soft"),
       },
       borderRadius: {
-        r: "18px",
-        rs: "11px",
-        rl: "24px",
+        // Radius scale: rs 8 (controls) · r 12 (cards) · rl 16 (modals/sheets)
+        rs: "8px",
+        r: "12px",
+        rl: "16px",
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', "sans-serif"],
+        sans: [
+          "-apple-system",
+          "BlinkMacSystemFont",
+          '"SF Pro Text"',
+          '"Helvetica Neue"',
+          '"Noto Sans Devanagari"',
+          "sans-serif",
+        ],
+        serif: ['"Newsreader Variable"', '"Newsreader"', "Georgia", '"Noto Sans Devanagari"', "serif"],
         dev: ['"Noto Sans Devanagari"', "sans-serif"],
+      },
+      fontSize: {
+        // Type scale. Serif sizes for display/title/heading, sans for the rest.
+        display: ["34px", { lineHeight: "1.12", letterSpacing: "-0.015em" }],
+        title: ["26px", { lineHeight: "1.2", letterSpacing: "-0.01em" }],
+        heading: ["19px", { lineHeight: "1.3", letterSpacing: "-0.005em" }],
+        doc: ["16.5px", { lineHeight: "1.7" }],
+        body: ["14px", { lineHeight: "1.55" }],
+        small: ["12.5px", { lineHeight: "1.45" }],
+        micro: ["11px", { lineHeight: "1.35" }],
       },
       boxShadow: {
         card: "var(--shadow-card)",
+        pop: "var(--shadow-pop)",
       },
     },
   },

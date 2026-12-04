@@ -1,42 +1,20 @@
 import { useState, type ReactNode } from "react";
 import PageHeader from "../components/PageHeader";
-import { Card, SectionHead, Seg } from "../components/ui";
+import { Card, SectionHead, Seg, Row, Btn, Pill, Banner } from "../components/ui";
 import Credentials from "../components/Credentials";
 import CalendarSources from "../components/calendar/CalendarSources";
 import CalendarConnect from "../components/calendar/CalendarConnect";
 import ProcessingSettings from "../components/ProcessingSettings";
+import { KeyIcon, MicIcon, SpeakerIcon } from "../components/Icons";
 import { commands } from "../lib/ipc";
 import { useSettings } from "../lib/useSettings";
 import { useCredentials } from "../lib/useCredentials";
 import { useCalendar } from "../lib/useCalendar";
 import { useTheme } from "../lib/useTheme";
 
-// One settings row (.srow): title + description left, control right.
-function SRow({
-  title,
-  desc,
-  control,
-  icon,
-}: {
-  title: string;
-  desc: string;
-  control: ReactNode;
-  icon?: ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-5 px-5 py-[17px] border-b border-line-soft last:border-b-0">
-      <div className="flex items-start gap-3">
-        {icon && <div className="text-indigo mt-[1px]">{icon}</div>}
-        <div>
-          <div className="text-[14px] font-semibold">{title}</div>
-          <div className="text-[12.5px] text-muted mt-[2px] max-w-[460px] leading-[1.45]">
-            {desc}
-          </div>
-        </div>
-      </div>
-      {control}
-    </div>
-  );
+// One settings row: thin alias over the shared Row primitive.
+function SRow(props: { title: string; desc: string; control: ReactNode; icon?: ReactNode }) {
+  return <Row {...props} />;
 }
 
 const idx = (arr: string[], v: string) => Math.max(0, arr.indexOf(v));
@@ -50,41 +28,26 @@ export default function Settings() {
 
   return (
     <div className="animate-fade">
-      <PageHeader title="Settings" sub="Engines, integrations & privacy" />
+      <PageHeader title="Settings" />
 
-      <SectionHead title="Appearance" />
-      <Card>
-        <SRow
-          title="Theme"
-          desc="Light, dark, or follow your macOS appearance automatically."
-          control={
-            <Seg
-              options={["Light", "Dark", "System"]}
-              value={idx(["light", "dark", "system"], theme)}
-              onChange={(i) => setTheme(["light", "dark", "system"][i] as typeof theme)}
-            />
-          }
-        />
-      </Card>
-
-      <SectionHead title="Processing" />
+      <SectionHead title="Processing" className="mt-0" />
       <ProcessingSettings
         fallback={values.cloud_fallback}
         onFallback={(v) => set("cloud_fallback", v)}
       />
 
-      <SectionHead title="Transcription & analysis" />
+      <SectionHead title="Transcription & notes" />
       <Card>
         <SRow
           title="Cloud analysis model"
-          desc="In Cloud mode each meeting runs two Sarvam AI passes: proofread the transcript, then summarize. Sarvam-105B is tuned for Indian languages and Hinglish."
+          desc="In Cloud mode, writes your summary and action items with Sarvam AI. Glyph tidies the transcript first, then writes the notes."
           control={
-            <span className="text-[12.5px] font-semibold text-muted">Sarvam-105B</span>
+            <Pill tone="off" dot={false}>Sarvam-105B</Pill>
           }
         />
         <SRow
           title="Language"
-          desc="Auto-detect handles Hindi, English and Hinglish. Transcripts are shown in English; the words as spoken are kept alongside."
+          desc="Auto works for Hindi, English and a mix of both. Transcripts and notes are in English; the words as spoken are kept alongside."
           control={
             <Seg
               options={["Auto", <span className="dev">हिं</span>, "EN"]}
@@ -95,7 +58,14 @@ export default function Settings() {
         />
       </Card>
 
-      <SectionHead title="API keys & credentials" />
+      <SectionHead title="Your API keys" />
+      <div className="flex items-start gap-3 mb-4 text-small text-muted max-w-[620px]">
+        <KeyIcon className="w-4 h-4 mt-[2px] text-faint shrink-0" />
+        <p>
+          Glyph uses your own accounts, so you pay the AI provider directly at their price, with no
+          markup. Keys are locked in your Mac’s Keychain and only ever sent to that provider.
+        </p>
+      </div>
       <Credentials
         status={creds.status}
         available={creds.available}
@@ -116,7 +86,9 @@ export default function Settings() {
         />
       </Card>
       {cal.error && (
-        <div className="mt-2 px-4 py-3 rounded-r text-[12.5px] text-rec bg-rec-soft">{cal.error}</div>
+        <Banner tone="error" className="mt-3">
+          {cal.error}
+        </Banner>
       )}
       {wizard && (
         <CalendarConnect
@@ -130,7 +102,7 @@ export default function Settings() {
       <Card>
         <SRow
           title="Auto-record meetings"
-          desc={'For calendar meetings with a video link. "Ask first" shows a one-tap prompt at start time.'}
+          desc="For calendar meetings with a video link. Ask first shows a small prompt when the meeting starts."
           control={
             <Seg
               options={["Ask first", "Auto all"]}
@@ -141,7 +113,7 @@ export default function Settings() {
         />
         <SRow
           title="Detect when I join meetings"
-          desc="Show a floating prompt to record when a Zoom, Teams or browser call starts — even for meetings not on your calendar. Nothing is recorded until you tap Record."
+          desc="Offer to record when a Zoom, Teams or browser call starts, even if it isn’t on your calendar. Nothing records until you say so."
           control={
             <Seg
               options={["Off", "On"]}
@@ -161,7 +133,7 @@ export default function Settings() {
         />
         <SRow
           title="Audio retention"
-          desc="Keep recordings, or delete the audio file automatically once a meeting is transcribed."
+          desc="Keep the audio, or delete it automatically once the transcript is ready."
           control={
             <Seg
               options={["Keep", "Delete after"]}
@@ -172,7 +144,7 @@ export default function Settings() {
         />
         <SRow
           title="Recording disclosure"
-          desc="Show a one-line “this call is being recorded & transcribed” notice in the meeting while recording — for consent on client calls."
+          desc="Show a reminder to tell everyone the call is being recorded. Recommended for client calls."
           control={
             <Seg
               options={["Off", "On"]}
@@ -183,27 +155,34 @@ export default function Settings() {
         />
         <SRow
           title="Permissions"
-          desc="Microphone and system-audio (screen recording) access are requested the first time you record. Manage them in System Settings."
+          desc="Glyph needs the microphone for your voice and system audio for the other people on a call. Change these in System Settings."
           control={
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => commands.openPrivacySettings("microphone")}
-                className="text-[12.5px] font-semibold border border-line rounded-[9px] px-[11px] py-[7px] hover:border-faint"
-              >
-                Microphone
-              </button>
-              <button
-                type="button"
-                onClick={() => commands.openPrivacySettings("screen")}
-                className="text-[12.5px] font-semibold border border-line rounded-[9px] px-[11px] py-[7px] hover:border-faint"
-              >
-                System audio
-              </button>
+              <Btn sm onClick={() => commands.openPrivacySettings("microphone")}>
+                <MicIcon className="w-[13px] h-[13px]" /> Microphone
+              </Btn>
+              <Btn sm onClick={() => commands.openPrivacySettings("screen")}>
+                <SpeakerIcon className="w-[13px] h-[13px]" /> System audio
+              </Btn>
             </div>
           }
         />
       </Card>
+      <SectionHead title="Appearance" />
+      <Card>
+        <SRow
+          title="Theme"
+          desc="Follow your Mac, or choose light or dark."
+          control={
+            <Seg
+              options={["Light", "Dark", "System"]}
+              value={idx(["light", "dark", "system"], theme)}
+              onChange={(i) => setTheme(["light", "dark", "system"][i] as typeof theme)}
+            />
+          }
+        />
+      </Card>
+
     </div>
   );
 }

@@ -29,11 +29,11 @@ The React UI depends ONLY on these, never on a concrete implementation. Cloud vs
 4. **Spike the risky thing first.** The Swift audio sidecar is ~80% of the project risk. M1 proves it before any UI polish or note-gen.
 5. **Two record triggers, one pipeline.** Manual ("Start recording" button) and calendar-driven (auto / ask-first) both feed the same capture → transcribe → notes flow. Build manual first; calendar is a later trigger on top.
 6. **Recording is consent-sensitive.** Always show a visible recording indicator. Offer an optional auto-disclosure line in notes. These are real client calls.
-7. **Minimal > clever.** React hooks for state, no Redux, no abstraction beyond the five interfaces. Match `design/mockup.html` exactly — clean indigo + lime, don't redesign.
+7. **Minimal > clever.** React hooks for state, no Redux, no abstraction beyond the five interfaces. UI follows the **"Quiet paper" design system** (owner decision, Dec 2026; supersedes `design/mockup.html`): warm off-white paper / warm charcoal dark, Newsreader serif (bundled) for headings and the meeting document, macOS system sans for chrome, one restrained ink-indigo accent, recording red reserved for capture, brand lime only inside the logo mark. Tokens live in `src/index.css` + `tailwind.config.ts`; build new UI from the primitives in `src/components/ui.tsx` (Card, Row, Btn, Seg, Switch, Field, Modal, Banner, Empty, Skeleton, Pill, LevelMeter, RecDot…), never from raw hex colours or one-off class soups.
 
 ## Conventions
 - Rust: `thiserror`, `tracing` (local file only), no `unwrap()` in non-test code.
-- Frontend: TypeScript strict, Tailwind, functional components. Brand = `design/glyph-logo.svg`. Pages = Dashboard, Meeting/record, Settings per `design/mockup.html`.
+- Frontend: TypeScript strict, Tailwind, functional components. Brand = `design/glyph-logo.svg` (rendered quietly via `BrandMark`); menu-bar template icons in `design/tray/`. Pages = Home, Calendar, Notes, Meeting, Settings, plus first-run Onboarding. UI work in a plain browser: `pnpm dev` installs a sample-data IPC mock (`src/dev/mockIpc.ts`, dev-only); screenshots live in `docs/screenshots/`.
 - IPC: everything through the typed command/event contract in `SPEC.md §10`.
 - OAuth: loopback + PKCE via the system browser; tokens to Keychain. No client secrets in the bundle.
 - Commit one ROADMAP slice per commit with its acceptance criterion.

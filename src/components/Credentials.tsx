@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { commands, type CredentialId } from "../lib/ipc";
+import { Banner, Btn, Card, Pill } from "./ui";
 
 interface Field {
   id: CredentialId;
@@ -12,10 +13,10 @@ interface Field {
 const FIELDS: Field[] = [
   {
     id: "sarvam_api_key",
-    title: "Sarvam AI",
-    desc: "One key for both ends — Saaras transcribes the recording (Hindi / English / Hinglish, speaker labels), Sarvam-105B proofreads it and writes the notes.",
-    placeholder: "API subscription key",
-    hint: "dashboard.sarvam.ai → API keys",
+    title: "Sarvam AI key",
+    desc: "Turns recordings into text and writes your notes. One key does both. Needed for Cloud mode.",
+    placeholder: "Paste your Sarvam API key",
+    hint: "Get one free at dashboard.sarvam.ai, then open API keys.",
   },
 ];
 
@@ -33,27 +34,21 @@ export default function Credentials({
   return (
     <div className="space-y-3">
       {!available && (
-        <div className="px-4 py-3 rounded-r text-[12.5px] text-amber bg-amber-soft border border-amber/20">
-          Keychain is only reachable in the desktop app — run{" "}
-          <span className="font-semibold">pnpm tauri dev</span> to save keys.
-        </div>
+        <Banner tone="warn">
+          Keys can only be saved in the Glyph app (the Keychain isn’t reachable from a browser preview).
+        </Banner>
       )}
       {available && error && (
-        <div className="px-4 py-3 rounded-r text-[12.5px] text-rec bg-rec-soft">
-          Couldn’t read the Keychain: {error}. If macOS is asking for your “login”
-          keychain password and rejecting it, your login keychain is out of sync —
-          reset it in Keychain Access, then reopen Glyph.
-        </div>
+        <Banner tone="error">
+          Glyph couldn’t open your Keychain ({error}). If macOS keeps rejecting your login password,
+          reset the login keychain in Keychain Access and reopen Glyph.
+        </Banner>
       )}
-      {FIELDS.map((f) => (
-        <CredentialCard
-          key={f.id}
-          field={f}
-          present={!!status[f.id]}
-          disabled={!available}
-          onChanged={onChanged}
-        />
-      ))}
+      <Card>
+        {FIELDS.map((f) => (
+          <CredentialCard key={f.id} field={f} present={!!status[f.id]} disabled={!available} onChanged={onChanged} />
+        ))}
+      </Card>
     </div>
   );
 }
@@ -96,68 +91,49 @@ function CredentialCard({
   }
 
   return (
-    <div className="bg-surface border border-line rounded-r shadow-card px-5 py-[18px]">
-      <div className="flex items-start justify-between gap-4 mb-3">
-        <div>
-          <div className="text-[14.5px] font-bold flex items-center gap-[9px]">
-            {field.title}
-            {present ? (
-              <span className="inline-flex items-center gap-[6px] text-[11px] font-semibold text-green bg-green-soft px-[9px] py-[2px] rounded-[20px]">
-                <span className="w-[6px] h-[6px] rounded-full bg-green" /> Saved
-              </span>
-            ) : (
-              <span className="text-[11px] font-semibold text-faint bg-line-soft px-[9px] py-[2px] rounded-[20px]">
-                Not set
-              </span>
-            )}
+    <div className="px-5 py-4">
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-[13.5px] font-medium text-ink">{field.title}</span>
+            {present ? <Pill tone="ok">Saved</Pill> : <Pill tone="off" dot={false}>Not added</Pill>}
           </div>
-          <div className="text-[12.5px] text-muted mt-[3px] max-w-[520px] leading-[1.45]">
-            {field.desc}
-          </div>
-          <div className="text-[11.5px] text-faint mt-[3px]">{field.hint}</div>
+          <div className="text-small text-muted mt-[3px] max-w-[520px]">{field.desc}</div>
         </div>
       </div>
-
-      <div className="flex items-center gap-2">
-        <div className="flex-1 flex items-center bg-bg border border-line rounded-[10px] px-3 focus-within:border-indigo transition-colors">
+      <div className="flex items-center gap-2 mt-3">
+        <div className="relative flex-1">
           <input
             type={reveal ? "text" : "password"}
             value={value}
             disabled={disabled || busy}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && save()}
-            placeholder={present ? "•••••••• saved — type to replace" : field.placeholder}
-            className="flex-1 bg-transparent border-none outline-none py-[10px] font-sans text-[13px] text-ink"
+            placeholder={present ? "Saved. Paste a new key to replace it" : field.placeholder}
+            aria-label={field.title}
+            spellCheck={false}
+            className="field pr-14 font-mono text-[12.5px] placeholder:font-sans"
           />
           {value && (
             <button
               type="button"
               onClick={() => setReveal((r) => !r)}
-              className="text-[11px] font-semibold text-faint hover:text-muted px-1"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-micro text-muted hover:text-ink px-1"
             >
               {reveal ? "Hide" : "Show"}
             </button>
           )}
         </div>
-        <button
-          type="button"
-          onClick={save}
-          disabled={disabled || busy || !value.trim()}
-          className="font-semibold text-[12.5px] px-[15px] py-[10px] rounded-[10px] bg-indigo text-white border border-indigo disabled:opacity-40 disabled:cursor-not-allowed hover:bg-indigo-deep transition-colors"
-        >
+        <Btn onClick={save} disabled={disabled || busy || !value.trim()} variant={value.trim() ? "primary" : "default"}>
           Save
-        </button>
+        </Btn>
         {present && (
-          <button
-            type="button"
-            onClick={clear}
-            disabled={disabled || busy}
-            className="font-semibold text-[12.5px] px-[15px] py-[10px] rounded-[10px] bg-surface text-rec border border-line hover:border-rec disabled:opacity-40 transition-colors"
-          >
-            Clear
-          </button>
+          <Btn variant="ghost" onClick={clear} disabled={disabled || busy}>
+            Remove
+          </Btn>
         )}
       </div>
+      <div className="text-micro text-faint mt-2">{field.hint}</div>
     </div>
   );
 }

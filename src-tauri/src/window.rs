@@ -1,4 +1,4 @@
-//! Main-window placement + focus, and close-while-recording protection.
+//! Main-window placement + focus, and close-to-menu-bar (never quits).
 //!
 //! Launch placement: the window is centred on the monitor under the cursor
 //! (the screen the user is looking at), clamped to fit it, then shown,
@@ -98,23 +98,23 @@ fn place_main(app: &AppHandle, win: &WebviewWindow) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Red close button on the main window. Normally quits (there is no tray and
-/// the hidden prompt window would otherwise keep Glyph running headless). While
-/// a recording is live, quitting would cut the meeting short and orphan the
-/// audio from its note, so the window is minimized instead and recording
-/// continues; the Dock icon brings it back.
+/// Red close button / ⌘W on the main window. Never quits: Glyph lives in the
+/// menu bar, so the window is hidden and calendar prompts, join detection and
+/// the menu-bar item keep working. While a recording is live the window is
+/// minimized instead of hidden, so the meeting keeps recording and stays one
+/// Dock click away (the menu-bar item also shows the elapsed time). Quitting
+/// is only from the menu-bar item or ⌘Q.
 pub fn on_main_close(app: &AppHandle, api: &CloseRequestApi) {
+    api.prevent_close();
+    let Some(w) = app.get_webview_window(MAIN_LABEL) else { return };
     if crate::audio::is_recording(app) {
-        api.prevent_close();
-        tracing::info!("main close while recording: minimizing instead of quitting");
-        if let Some(w) = app.get_webview_window(MAIN_LABEL) {
-            if let Err(e) = w.minimize() {
-                tracing::warn!("minimize failed: {e}");
-            }
+        tracing::info!("main close while recording: minimizing, recording continues");
+        if let Err(e) = w.minimize() {
+            tracing::warn!("minimize failed: {e}");
         }
-        return;
+    } else if let Err(e) = w.hide() {
+        tracing::warn!("hide failed: {e}");
     }
-    app.exit(0);
 }
 
 #[cfg(test)]

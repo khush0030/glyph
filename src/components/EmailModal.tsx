@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Btn } from "./ui";
+import { Btn, Modal, Field, Banner } from "./ui";
+import { DocIcon } from "./Icons";
 import { commands, type NoteDetail } from "../lib/ipc";
 import { buildNotePdfBase64 } from "../lib/pdf";
 
@@ -18,7 +19,7 @@ export default function EmailModal({
   const [from, setFrom] = useState("");
   const [recipients, setRecipients] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
-  const [subject, setSubject] = useState(`Notes — ${title}`);
+  const [subject, setSubject] = useState(`Notes: ${title}`);
   const [body, setBody] = useState(
     `Hi,\n\nPlease find the notes from "${title}" attached as a PDF.${
       note.generated?.summary ? `\n\n${note.generated.summary}` : ""
@@ -97,122 +98,89 @@ export default function EmailModal({
   }
 
   return (
-    <div
-      onClick={(e) => (e.target as HTMLElement).dataset.ov && onClose()}
-      data-ov="1"
-      className="fixed inset-0 bg-[rgba(26,24,35,.4)] flex items-center justify-center z-50 p-6 backdrop-blur-[2px]"
+    <Modal
+      title="Email the notes"
+      onClose={onClose}
+      footer={
+        <>
+          <span className="text-micro text-faint">Sent from your Gmail. Glyph keeps no copy.</span>
+          <span className="flex items-center gap-2">
+            <Btn variant="ghost" onClick={onClose}>
+              Cancel
+            </Btn>
+            <Btn variant="primary" onClick={send} disabled={busy || done}>
+              {done ? "Sent" : busy ? "Sending…" : "Send"}
+            </Btn>
+          </span>
+        </>
+      }
     >
-      <div className="bg-surface rounded-rl w-[600px] max-w-full max-h-[86vh] overflow-auto shadow-[0_24px_70px_rgba(26,24,35,.28)]">
-        <div className="flex items-center justify-between px-[22px] py-5 border-b border-line">
-          <div className="text-[16.5px] font-bold">Email notes to attendees</div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="border-none bg-line-soft w-[30px] h-[30px] rounded-[9px] cursor-pointer text-[17px] text-muted"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="px-[22px] py-[18px]">
-          {accounts.length > 1 && (
-            <>
-              <div className="text-[11.5px] font-bold tracking-[0.5px] uppercase text-faint mb-[7px]">
-                From
-              </div>
-              <select
-                aria-label="Send from account"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="w-full border border-line rounded-[11px] px-[13px] py-[10px] text-[13.5px] font-semibold bg-bg outline-none focus:border-indigo mb-[14px]"
-              >
-                {accounts.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-
-          <div className="text-[11.5px] font-bold tracking-[0.5px] uppercase text-faint mb-[7px]">
-            Recipients
-          </div>
-          <div className="flex flex-wrap items-center gap-[6px] border border-line rounded-[11px] px-[10px] py-2 bg-bg focus-within:border-indigo mb-1">
-            {recipients.map((e) => (
-              <span
-                key={e}
-                className="inline-flex items-center gap-[6px] text-[12.5px] font-medium bg-indigo-soft text-indigo-deep rounded-[20px] pl-[10px] pr-[6px] py-[3px]"
-              >
-                {e}
-                <button
-                  type="button"
-                  onClick={() => remove(e)}
-                  className="text-indigo-deep/70 hover:text-indigo-deep text-[14px] leading-none"
-                  aria-label={`Remove ${e}`}
-                >
-                  ×
-                </button>
-              </span>
+      {accounts.length > 1 && (
+        <Field label="From">
+          <select aria-label="Send from account" value={from} onChange={(e) => setFrom(e.target.value)} className="field">
+            {accounts.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
             ))}
-            <input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === ",") {
-                  e.preventDefault();
-                  addDraft();
-                }
-              }}
-              onBlur={addDraft}
-              placeholder={recipients.length ? "Add another…" : "name@company.com"}
-              className="flex-1 min-w-[140px] bg-transparent border-none outline-none py-[5px] text-[13px] text-ink"
-            />
-          </div>
-          <div className="text-[11.5px] text-faint mb-[14px] h-[14px]">
-            {loadingAttendees ? "Checking your calendar for attendees…" : "Press Enter or comma to add."}
-          </div>
+          </select>
+        </Field>
+      )}
 
-          <div className="text-[11.5px] font-bold tracking-[0.5px] uppercase text-faint mb-[7px]">
-            Subject
-          </div>
-          <input
-            aria-label="Email subject"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            className="w-full border border-line rounded-[11px] px-[13px] py-[10px] text-[13.5px] bg-bg outline-none focus:border-indigo mb-[14px]"
-          />
-
-          <div className="text-[11.5px] font-bold tracking-[0.5px] uppercase text-faint mb-[7px]">
-            Message
-          </div>
-          <textarea
-            aria-label="Email message"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            className="w-full min-h-[120px] border border-line rounded-[11px] px-[13px] py-[10px] text-[13.5px] leading-[1.5] bg-bg outline-none focus:border-indigo resize-none"
-          />
-
-          <div className="flex items-center gap-2 mt-3 text-[12.5px] text-muted">
-            <span className="inline-flex items-center gap-[6px] bg-line-soft rounded-[8px] px-[9px] py-[5px] font-medium">
-              📎 {slug(title)}-notes.pdf
+      <Field label="To" hint={loadingAttendees ? "Looking up attendees in your calendar…" : "Press Enter or comma to add someone."}>
+        <div className="flex flex-wrap items-center gap-[6px] bg-surface border border-line rounded-[8px] px-2 py-[5px] focus-within:border-indigo/60 focus-within:shadow-[0_0_0_3px_rgb(var(--c-indigo)/0.14)] transition-[border-color,box-shadow]">
+          {recipients.map((e) => (
+            <span key={e} className="inline-flex items-center gap-[5px] text-[12.5px] bg-sunken text-ink rounded-full pl-[10px] pr-[5px] py-[2px]">
+              {e}
+              <button
+                type="button"
+                onClick={() => remove(e)}
+                className="w-4 h-4 rounded-full text-faint hover:text-ink hover:bg-line leading-none"
+                aria-label={`Remove ${e}`}
+              >
+                ×
+              </button>
             </span>
-            <span>attached automatically</span>
-          </div>
-
-          {error && <div className="text-[12.5px] text-rec mt-3">{error}</div>}
+          ))}
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === ",") {
+                e.preventDefault();
+                addDraft();
+              }
+            }}
+            onBlur={addDraft}
+            placeholder={recipients.length ? "Add another…" : "name@company.com"}
+            aria-label="Add recipient"
+            className="flex-1 min-w-[140px] bg-transparent border-none outline-none py-[3px] px-1 text-[13.5px] text-ink placeholder:text-faint"
+          />
         </div>
+      </Field>
 
-        <div className="flex items-center justify-between px-[22px] py-4 border-t border-line bg-bg">
-          <div className="text-[12.5px] text-muted">
-            Sent from your connected Gmail account.
-          </div>
-          <Btn variant="primary" onClick={send}>
-            {done ? "Sent ✓" : busy ? "Sending…" : "Send via Gmail"}
-          </Btn>
-        </div>
+      <Field label="Subject">
+        <input aria-label="Email subject" value={subject} onChange={(e) => setSubject(e.target.value)} className="field" />
+      </Field>
+
+      <Field label="Message">
+        <textarea
+          aria-label="Email message"
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          className="field min-h-[130px] leading-[1.55] resize-none"
+        />
+      </Field>
+
+      <div className="flex items-center gap-2 text-small text-muted">
+        <span className="inline-flex items-center gap-[6px] bg-sunken rounded-[7px] px-[9px] py-[5px] text-ink">
+          <DocIcon className="w-[14px] h-[14px] text-rec" /> {slug(title)}-notes.pdf
+        </span>
+        <span>attached</span>
       </div>
-    </div>
+
+      {error && <Banner tone="error" className="mt-4">{error}</Banner>}
+    </Modal>
   );
 }
 
