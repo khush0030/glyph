@@ -41,16 +41,16 @@ export default function Sidebar({
           <button
             type="button"
             onClick={onReturnToRecording}
-            className="w-full flex items-center gap-[9px] h-[34px] px-3 rounded-[8px] bg-rec-soft text-rec text-[13px] font-medium border border-rec/20 hover:border-rec/40 transition-colors"
+            className="w-full flex items-center gap-[9px] h-[34px] px-3 rounded-[8px] bg-rec-soft text-rec text-[14px] font-medium border border-rec/20 hover:border-rec/40 transition-colors"
           >
             <RecDot /> Recording
-            <span className="ml-auto text-[11.5px] opacity-80">View</span>
+            <span className="ml-auto text-[12.5px] opacity-80">View</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={onRecord}
-            className="group w-full flex items-center gap-[9px] h-[34px] px-3 rounded-[8px] bg-surface border border-line text-ink text-[13px] font-medium shadow-card hover:border-faint/60 transition-colors"
+            className="group w-full flex items-center gap-[9px] h-[34px] px-3 rounded-[8px] bg-surface border border-line text-ink text-[14px] font-medium shadow-card hover:border-faint/60 transition-colors"
           >
             <span className="w-[8px] h-[8px] rounded-full bg-rec" /> New recording
             <span className="ml-auto opacity-0 group-hover:opacity-100 transition-opacity">
@@ -69,13 +69,13 @@ export default function Sidebar({
               type="button"
               onClick={() => onNavigate(p)}
               aria-current={on ? "page" : undefined}
-              className={`group flex items-center gap-[10px] h-[30px] px-[10px] rounded-[7px] text-[13px] w-full text-left transition-colors ${
+              className={`group flex items-center gap-[10px] h-[30px] px-[10px] rounded-[7px] text-[14px] w-full text-left transition-colors ${
                 on ? "bg-ink/[0.07] text-ink font-medium" : "text-muted hover:text-ink hover:bg-ink/[0.04]"
               }`}
             >
               <Icon className={`w-[16px] h-[16px] shrink-0 ${on ? "text-ink" : "text-faint group-hover:text-muted"}`} />
               {label}
-              <span className="ml-auto text-[10.5px] text-faint opacity-0 group-hover:opacity-100 transition-opacity">{key}</span>
+              <span className="ml-auto text-[11.5px] text-faint opacity-0 group-hover:opacity-100 transition-opacity">{key}</span>
             </button>
           );
         })}

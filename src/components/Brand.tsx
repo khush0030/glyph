@@ -24,7 +24,7 @@ export default function Brand({ size = 20 }: { size?: number }) {
   return (
     <div className="flex items-center gap-[8px]">
       <BrandMark size={size} />
-      <span className="font-serif text-[17px] font-medium tracking-[-0.01em] text-ink">Glyph</span>
+      <span className="font-serif text-[18px] font-medium tracking-[-0.01em] text-ink">Glyph</span>
     </div>
   );
 }

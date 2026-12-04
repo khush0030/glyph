@@ -93,6 +93,16 @@ export default function PromptWindow() {
     return () => clearTimeout(t);
   }, [p, timeout]);
 
+  useEffect(() => {
+    if (!p) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter") record();
+      else if (e.key === "Escape") dismiss();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [p, record, dismiss]);
+
   if (!p) return <div className="h-screen w-screen" />;
 
   const when = p.startTs ? fmtClock(p.startTs) : null;
@@ -100,11 +110,11 @@ export default function PromptWindow() {
 
   return (
     <div className="h-screen w-screen p-2">
-      <div className="h-full bg-surface/95 backdrop-blur-xl border border-line rounded-[14px] shadow-card px-4 py-[13px] flex flex-col animate-fade">
+      <div className="h-full relative overflow-hidden bg-surface border border-line rounded-[14px] px-4 py-[13px] flex flex-col animate-fade">
         <div className="flex items-center gap-2">
           <BrandMark size={16} />
           <span className="text-micro font-medium text-muted">
-            {p.kind === "detected" ? "Call detected" : "Meeting starting"}
+            {p.kind === "detected" ? "You joined a call" : "Your meeting is starting"}
           </span>
           {when && (
             <span className="ml-auto text-micro text-faint tabular-nums">
@@ -112,8 +122,8 @@ export default function PromptWindow() {
             </span>
           )}
         </div>
-        <div className="font-serif text-[18px] leading-[1.25] text-ink truncate mt-[9px]">{p.title}</div>
-        <div className="text-[12px] text-muted truncate mt-[3px] mb-auto flex items-center gap-2">
+        <div className="font-serif text-[19px] leading-[1.25] text-ink truncate mt-[9px]">{!p.title || p.title === "Meeting" ? (p.platform ? `${p.platform} call` : "Untitled call") : p.title}</div>
+        <div className="text-[13px] text-muted truncate mt-[3px] mb-auto flex items-center gap-2">
           {p.platform && <Badge color={PLATFORM_COLORS[p.platform] ?? "#8A8275"}>{p.platform}</Badge>}
           {p.platform && p.attendees.length > 0 && <span className="text-faint">·</span>}
           {p.attendees.length > 0 && (
@@ -127,18 +137,20 @@ export default function PromptWindow() {
           <button
             type="button"
             onClick={record}
-            className="flex-1 flex items-center justify-center gap-[7px] h-[32px] bg-ink text-bg text-[13px] font-medium rounded-[8px] hover:bg-ink/85 transition-colors"
+            className="flex-1 flex items-center justify-center gap-[7px] h-[32px] bg-ink text-bg text-[14px] font-medium rounded-[8px] hover:bg-ink/85 transition-colors"
           >
             <span className="w-[7px] h-[7px] rounded-full bg-rec" /> Record
           </button>
           <button
             type="button"
             onClick={dismiss}
-            className="h-[32px] px-4 text-[13px] rounded-[8px] text-muted hover:text-ink hover:bg-ink/[0.05] transition-colors"
+            className="h-[32px] px-4 text-[14px] rounded-[8px] text-muted hover:text-ink hover:bg-ink/[0.05] transition-colors"
           >
             Not now
           </button>
         </div>
+        <div className="mt-2 text-[11px] text-faint">Glyph only records if you click Record · Enter / Esc</div>
+        <div className="absolute left-0 bottom-0 h-[2px] bg-indigo/40 animate-[shrink_60s_linear_forwards]" style={{ width: "100%" }} />
       </div>
     </div>
   );

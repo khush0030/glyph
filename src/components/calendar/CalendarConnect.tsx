@@ -56,7 +56,7 @@ function Steps({ children }: { children: ReactNode }) {
 
 function Step({ n, children }: { n: number; children: ReactNode }) {
   return (
-    <li className="flex gap-3 text-[13px] leading-[1.55] text-prose">
+    <li className="flex gap-3 text-[14px] leading-[1.55] text-prose">
       <span className="shrink-0 w-[22px] h-[22px] rounded-full bg-sunken border border-line-soft text-micro font-medium text-muted grid place-items-center mt-[1px]">
         {n}
       </span>
@@ -90,7 +90,7 @@ function Choice({
       onClick={onClick}
       className="text-left bg-surface border border-line rounded-r shadow-card px-4 py-[13px] hover:border-indigo/50 transition-colors"
     >
-      <div className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
+      <div className="flex items-center gap-2 text-[14.5px] font-medium text-ink">
         {title}
         {badge && (
           <Pill tone="accent" dot={false}>
@@ -135,7 +135,7 @@ function AppleFlow({ onDone }: { onDone: (msg: string) => void }) {
   const blocked = access === "denied" || access === "restricted";
   return (
     <div>
-      <p className="text-[13px] text-muted leading-[1.55]">
+      <p className="text-[14px] text-muted leading-[1.55]">
         Glyph reads the meetings already in the Calendar app on this Mac, including Google, Outlook/Exchange
         and iCloud calendars you've added there. Nothing to copy or paste, nothing expires.
       </p>
@@ -267,7 +267,7 @@ function IcsFlow({ replaceId, onDone }: { replaceId?: string; onDone: (msg: stri
 
   return (
     <div>
-      <p className="text-[13px] text-muted leading-[1.55]">
+      <p className="text-[14px] text-muted leading-[1.55]">
         Paste your calendar's private address. Glyph only reads it, and it keeps working without signing in again.
       </p>
       <div className="mt-3">
@@ -355,7 +355,7 @@ function GoogleFlow({ onDone }: { onDone: (msg: string) => void }) {
   const showForm = !hasClient || editing;
   return (
     <div>
-      <p className="text-[13px] text-muted leading-[1.55]">
+      <p className="text-[14px] text-muted leading-[1.55]">
         Google needs you to create your own free sign-in app once (about 10 minutes). Do this only if you want to
         email notes from Gmail; for just seeing meetings, <b>Mac Calendar</b> or a <b>Calendar link</b> is quicker.
       </p>
@@ -475,7 +475,7 @@ export default function CalendarConnect({
         )}
         {done ? (
           <div>
-            <p className="text-[13.5px] text-prose leading-[1.55]">{done}</p>
+            <p className="text-[14.5px] text-prose leading-[1.55]">{done}</p>
             <p className="text-small text-muted mt-2">
               Meetings with a Zoom, Meet, Teams or Webex link will get a record prompt when they start.
             </p>
@@ -495,7 +495,7 @@ export default function CalendarConnect({
           </div>
         ) : mode === "choose" ? (
           <div className="flex flex-col gap-[10px]">
-            <p className="text-[13px] text-muted leading-[1.55] mb-1">
+            <p className="text-[14px] text-muted leading-[1.55] mb-1">
               Glyph only reads your calendar to list meetings and offer to record calls. Pick one way; you can add
               more later.
             </p>

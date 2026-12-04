@@ -91,7 +91,7 @@ function RecentlyDeleted({ onRestored }: { onRestored: () => void }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex items-center gap-2 text-[12.5px] text-muted hover:text-ink"
+        className="flex items-center gap-2 text-[13.5px] text-muted hover:text-ink"
       >
         <TrashIcon className="w-[14px] h-[14px]" />
         Recently deleted
@@ -102,8 +102,8 @@ function RecentlyDeleted({ onRestored }: { onRestored: () => void }) {
         <div className="mt-3 rounded-r border border-line-soft divide-y divide-line-soft animate-fade">
           {items.map((n) => (
             <div key={n.id} className="flex items-center gap-4 px-5 h-[48px]">
-              <span className="flex-1 min-w-0 truncate text-[13.5px] text-muted">{n.title || "Untitled"}</span>
-              <span className="text-[12px] text-faint tabular-nums">{noteTime(n.updatedAt)}</span>
+              <span className="flex-1 min-w-0 truncate text-[14.5px] text-muted">{n.title || "Untitled"}</span>
+              <span className="text-[13px] text-faint tabular-nums">{noteTime(n.updatedAt)}</span>
               <Btn sm variant="ghost" onClick={() => restore(n.id)} disabled={busy === n.id}>
                 {busy === n.id ? "Restoring…" : "Restore"}
               </Btn>

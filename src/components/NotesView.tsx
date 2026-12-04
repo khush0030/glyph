@@ -79,7 +79,7 @@ export default function NotesView({
     />
   );
 
-  const link = "text-[12px] text-muted hover:text-ink inline-flex items-center gap-[6px] disabled:opacity-40";
+  const link = "text-[13px] text-muted hover:text-ink inline-flex items-center gap-[6px] disabled:opacity-40";
   const utilities = (
     <div className="flex items-center gap-4">
       <button type="button" onClick={onRevealFiles} className={link}>
@@ -113,7 +113,7 @@ export default function NotesView({
           value={scratch}
           onChange={(e) => onScratch(e.target.value)}
           placeholder="Type anything during the meeting. Glyph folds it into the notes."
-          className="w-full min-h-[120px] rounded-r border border-line-soft bg-surface/70 px-4 py-3 font-serif text-[15.5px] leading-[1.65] text-prose resize-none outline-none placeholder:text-faint focus:border-line focus:bg-surface transition-colors"
+          className="w-full min-h-[120px] rounded-r border border-line-soft bg-surface/70 px-4 py-3 font-serif text-[16.5px] leading-[1.65] text-prose resize-none outline-none placeholder:text-faint focus:border-line focus:bg-surface transition-colors"
         />
       )}
     </section>
@@ -122,7 +122,7 @@ export default function NotesView({
   if (generating) {
     return (
       <div className="pt-1" role="status">
-        <div className="inline-flex items-center gap-2 text-[12.5px] text-muted mb-6">
+        <div className="inline-flex items-center gap-2 text-[13.5px] text-muted mb-6">
           <Spinner className="w-[14px] h-[14px] text-indigo" />
           Reading the transcript and writing your notes…
         </div>
@@ -153,7 +153,7 @@ export default function NotesView({
             <SparkleIcon className="w-5 h-5 text-indigo mt-[3px] shrink-0" />
             <div className="flex-1">
               <h3 className="font-serif text-heading text-ink">No notes yet</h3>
-              <p className="text-[13.5px] text-muted mt-1 mb-4 max-w-[460px]">
+              <p className="text-[14.5px] text-muted mt-1 mb-4 max-w-[460px]">
                 {canGenerate
                   ? "Turn the transcript and your own notes into a summary, key points, decisions and action items."
                   : "Record the meeting or type a few notes below, then let Glyph write it up."}
@@ -176,7 +176,7 @@ export default function NotesView({
       {generated.summary && (
         <section className="mb-8">
           <p
-            className={`font-serif text-[18px] leading-[1.65] text-ink ${
+            className={`font-serif text-[19px] leading-[1.65] text-ink ${
               !summaryExpanded && longSummary ? "line-clamp-5" : ""
             } ${isDevanagari(generated.summary) ? "dev" : ""}`}
           >
@@ -186,7 +186,7 @@ export default function NotesView({
             <button
               type="button"
               onClick={() => setSummaryExpanded((v) => !v)}
-              className="mt-2 text-[12.5px] text-muted hover:text-ink"
+              className="mt-2 text-[13.5px] text-muted hover:text-ink"
             >
               {summaryExpanded ? "Show less" : "Read more"}
             </button>
@@ -279,8 +279,8 @@ function BulletList({ items }: { items: string[] }) {
       {items.map((t, i) => (
         <li
           key={i}
-          className={`font-serif text-[16px] leading-[1.6] text-prose pl-[18px] relative before:content-[''] before:absolute before:left-[2px] before:top-[0.72em] before:w-[5px] before:h-[1.5px] before:rounded-full before:bg-faint ${
-            isDevanagari(t) ? "dev text-[15px]" : ""
+          className={`font-serif text-[17px] leading-[1.6] text-prose pl-[18px] relative before:content-[''] before:absolute before:left-[2px] before:top-[0.72em] before:w-[5px] before:h-[1.5px] before:rounded-full before:bg-faint ${
+            isDevanagari(t) ? "dev text-[16px]" : ""
           }`}
         >
           {t}

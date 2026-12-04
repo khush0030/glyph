@@ -29,12 +29,12 @@ export default function CalendarEventRow({
   return (
     <div className="flex items-center gap-5 px-5 py-[14px]">
       <div className="w-[62px] shrink-0 tabular-nums">
-        <span className="text-[14px] font-medium text-ink">{t}</span>
-        <span className="text-[11px] text-faint ml-[3px]">{ampm}</span>
+        <span className="text-[15px] font-medium text-ink">{t}</span>
+        <span className="text-[12px] text-faint ml-[3px]">{ampm}</span>
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-[14px] font-medium text-ink truncate">{ev.title}</div>
-        <div className="text-[12px] text-muted mt-[3px] flex items-center gap-2 min-w-0">
+        <div className="text-[15px] font-medium text-ink truncate">{ev.title}</div>
+        <div className="text-[13px] text-muted mt-[3px] flex items-center gap-2 min-w-0">
           <Badge color={platformColor(ev.platform)}>{ev.platform ?? "No video link"}</Badge>
           {durMin > 0 && <span className="text-faint">·</span>}
           {durMin > 0 && <span>{durMin} min</span>}

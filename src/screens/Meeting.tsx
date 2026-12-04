@@ -267,14 +267,14 @@ export default function Meeting({
           <div className="flex items-center gap-3">
             <RecDot size={10} />
             <div>
-              <div className="text-[13px] font-medium text-rec">
+              <div className="text-[14px] font-medium text-rec">
                 {reconnecting ? "Reconnecting audio…" : "Recording"}
               </div>
               <div className="text-micro text-muted mt-[1px]">Microphone + system audio</div>
             </div>
           </div>
           <LevelMeter level={level} bars={28} className="flex-1 h-[22px] justify-center" />
-          <div className="font-serif text-[24px] tabular-nums text-ink w-[76px] text-right">{fmt(elapsed)}</div>
+          <div className="font-serif text-[25px] tabular-nums text-ink w-[76px] text-right">{fmt(elapsed)}</div>
           <RecordButton onStop={onStop} />
         </div>
       )}
@@ -284,7 +284,7 @@ export default function Meeting({
         </p>
       )}
       {(transcribing || retx) && (
-        <div role="status" className="mt-6 rounded-rl border border-line bg-surface px-5 py-4 flex items-center gap-3 text-[13px] text-prose">
+        <div role="status" className="mt-6 rounded-rl border border-line bg-surface px-5 py-4 flex items-center gap-3 text-[14px] text-prose">
           <Spinner className="w-4 h-4 text-indigo" />
           {statusMsg || (retx ? "Re-transcribing…" : "Transcribing your meeting…")}
           <span className="ml-auto text-micro text-faint">You can keep working; Glyph will finish in the background.</span>
@@ -305,7 +305,7 @@ export default function Meeting({
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={`relative -mb-px px-1 mr-5 pb-[10px] text-[13px] transition-colors border-b-[1.5px] ${
+            className={`relative -mb-px px-1 mr-5 pb-[10px] text-[14px] transition-colors border-b-[1.5px] ${
               tab === t ? "text-ink font-medium border-ink" : "text-faint border-transparent hover:text-muted"
             }`}
           >
