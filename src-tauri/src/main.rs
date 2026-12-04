@@ -87,6 +87,8 @@ fn main() {
             store::notes_cmds::delete_action_item,
             store::notes_cmds::set_recording_result,
             store::notes_cmds::delete_note,
+            store::notes_cmds::restore_note,
+            store::notes_cmds::list_deleted_notes,
             store::notes_cmds::delete_audio,
             store::notes_cmds::reveal_note_files,
             store::notes_cmds::save_note_pdf,

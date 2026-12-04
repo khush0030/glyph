@@ -43,6 +43,8 @@ export const commands = {
   setRecordingResult: (id: string, audioPath: string | null, durationSec: number) =>
     invoke<void>("set_recording_result", { id, audioPath, durationSec }),
   deleteNote: (id: string) => invoke<void>("delete_note", { id }),
+  restoreNote: (id: string) => invoke<void>("restore_note", { id }),
+  listDeletedNotes: () => invoke<NoteSummary[]>("list_deleted_notes"),
   deleteAudio: (id: string) => invoke<void>("delete_audio", { id }),
   revealNoteFiles: (id: string) => invoke<string>("reveal_note_files", { id }),
   getSettings: () => invoke<Record<string, string>>("get_settings"),

@@ -218,13 +218,23 @@ pub fn create_note(db: State<'_, Db>, source: String, title: Option<String>) -> 
 #[tauri::command]
 pub fn list_notes(db: State<'_, Db>) -> Result<Vec<NoteSummary>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT n.id, n.title, n.created_at, n.updated_at, n.source, n.status,
-                    (SELECT COUNT(*) FROM action_items a WHERE a.note_id = n.id)
-             FROM notes n ORDER BY n.updated_at DESC",
-        )
-        .map_err(|e| e.to_string())?;
+    query_notes(&conn, false).map_err(|e| e.to_string())
+}
+
+/// Notes the user deleted (still on disk, restorable with `restore_note`).
+#[tauri::command]
+pub fn list_deleted_notes(db: State<'_, Db>) -> Result<Vec<NoteSummary>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    query_notes(&conn, true).map_err(|e| e.to_string())
+}
+
+fn query_notes(conn: &rusqlite::Connection, deleted: bool) -> rusqlite::Result<Vec<NoteSummary>> {
+    let filter = if deleted { "n.deleted_at IS NOT NULL" } else { "n.deleted_at IS NULL" };
+    let mut stmt = conn.prepare(&format!(
+        "SELECT n.id, n.title, n.created_at, n.updated_at, n.source, n.status,
+                (SELECT COUNT(*) FROM action_items a WHERE a.note_id = n.id)
+         FROM notes n WHERE {filter} ORDER BY n.updated_at DESC"
+    ))?;
     let rows = stmt
         .query_map([], |r| {
             Ok(NoteSummary {
@@ -236,9 +246,8 @@ pub fn list_notes(db: State<'_, Db>) -> Result<Vec<NoteSummary>, String> {
                 status: r.get(5)?,
                 action_item_count: r.get(6)?,
             })
-        })
-        .map_err(|e| e.to_string())?;
-    rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+        })?;
+    rows.collect()
 }
 
 #[tauri::command]
@@ -554,19 +563,36 @@ pub fn set_recording_result(
     Ok(())
 }
 
+/// "Delete meeting" is a soft delete: the note is hidden from the library but
+/// its transcript, generated notes, action items, audio and meeting folder all
+/// stay, so a mis-click (or four, as on 27 Aug 2026) is always reversible.
 #[tauri::command]
 pub fn delete_note(db: State<'_, Db>, id: String) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    // remove audio file if present
-    if let Ok(Some(path)) = conn.query_row(
-        "SELECT audio_path FROM notes WHERE id = ?1",
-        params![id],
-        |r| r.get::<_, Option<String>>(0),
-    ) {
-        let _ = std::fs::remove_file(path);
-    }
-    conn.execute("DELETE FROM notes WHERE id = ?1", params![id])
-        .map_err(|e| e.to_string())?;
+    soft_delete_note(&conn, &id).map_err(|e| e.to_string())
+}
+
+/// Undo `delete_note`.
+#[tauri::command]
+pub fn restore_note(db: State<'_, Db>, id: String) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    restore_deleted_note(&conn, &id).map_err(|e| e.to_string())
+}
+
+pub(crate) fn soft_delete_note(conn: &rusqlite::Connection, id: &str) -> rusqlite::Result<()> {
+    let n = conn.execute(
+        "UPDATE notes SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+        params![id, now_ms()],
+    )?;
+    tracing::info!("note {id} moved to trash ({n} row)");
+    Ok(())
+}
+
+pub(crate) fn restore_deleted_note(conn: &rusqlite::Connection, id: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE notes SET deleted_at = NULL, updated_at = ?2 WHERE id = ?1",
+        params![id, now_ms()],
+    )?;
     Ok(())
 }
 
@@ -583,4 +609,48 @@ pub fn delete_audio(db: State<'_, Db>, id: String) -> Result<(), String> {
     conn.execute("UPDATE notes SET audio_path = NULL, updated_at = ?2 WHERE id = ?1", params![id, now_ms()])
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{open, tests::temp_dir};
+
+    fn count(conn: &rusqlite::Connection, sql: &str) -> i64 {
+        conn.query_row(sql, [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn delete_is_soft_and_restorable() {
+        let d = temp_dir("soft");
+        let conn = open(&d.join("glyph.db")).unwrap();
+        let audio = d.join("rec.wav");
+        std::fs::write(&audio, b"x").unwrap();
+        conn.execute(
+            "INSERT INTO notes (id, title, created_at, updated_at, source, audio_path) VALUES ('a','T',1,1,'recorded',?1)",
+            params![audio.to_string_lossy()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO segments (id, note_id, idx, start_ms, end_ms, text) VALUES ('s','a',0,0,1,'hi')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO generated_notes (note_id, markdown, model, generated_at) VALUES ('a','{}','m',1)",
+            [],
+        )
+        .unwrap();
+
+        soft_delete_note(&conn, "a").unwrap();
+        assert!(query_notes(&conn, false).unwrap().is_empty());
+        assert_eq!(query_notes(&conn, true).unwrap().len(), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM segments"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM generated_notes"), 1);
+        assert!(audio.exists(), "audio must survive a delete");
+
+        restore_deleted_note(&conn, "a").unwrap();
+        assert_eq!(query_notes(&conn, false).unwrap().len(), 1);
+        assert!(query_notes(&conn, true).unwrap().is_empty());
+    }
 }
