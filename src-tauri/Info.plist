@@ -9,5 +9,10 @@
 <dict>
     <key>NSMicrophoneUsageDescription</key>
     <string>Glyph records your microphone to transcribe meetings into notes. Audio stays on this Mac.</string>
+    <!-- Mac Calendar (EventKit) source: read upcoming meetings + video links. -->
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Glyph reads your upcoming meetings so it can show your schedule and offer to record calls with a video link. Nothing is changed in your calendar.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Glyph reads your upcoming meetings so it can show your schedule and offer to record calls with a video link. Nothing is changed in your calendar.</string>
 </dict>
 </plist>

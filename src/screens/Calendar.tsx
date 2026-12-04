@@ -1,7 +1,10 @@
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import CalendarEventRow from "../components/CalendarEventRow";
-import { Card, SectionHead, Btn, ConnPill } from "../components/ui";
+import { useState } from "react";
+import { Card, SectionHead, Btn } from "../components/ui";
+import CalendarConnect from "../components/calendar/CalendarConnect";
+import { CalendarHealthChip } from "../components/calendar/CalendarStatusChip";
 import { CalendarIcon } from "../components/Icons";
 import { useCalendar, groupByDay } from "../lib/useCalendar";
 import { useAutoRecord } from "../lib/useAutoRecord";
@@ -17,6 +20,8 @@ export default function Calendar({
   const cal = useCalendar();
   const auto = useAutoRecord();
   const groups = groupByDay(cal.events);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const broken = cal.sources.filter((s) => s.state === "needs_reconnect" || s.state === "error");
 
   return (
     <div className="animate-fade">
@@ -26,11 +31,9 @@ export default function Calendar({
         right={
           cal.connected ? (
             <div className="flex items-center gap-2">
-              <ConnPill>
-                {cal.accounts.length} Google account{cal.accounts.length === 1 ? "" : "s"}
-              </ConnPill>
-              <Btn sm onClick={() => cal.connect()}>
-                {cal.loading ? "Waiting…" : "Add account"}
+              <CalendarHealthChip health={cal.health} count={cal.sources.length} broken={broken.length} />
+              <Btn sm onClick={() => setWizardOpen(true)}>
+                Add calendar
               </Btn>
               <button
                 type="button"
@@ -44,36 +47,47 @@ export default function Calendar({
         }
       />
 
-      {cal.error && (
-        <div className="mb-4 px-4 py-3 rounded-r text-[12.5px] text-rec bg-rec-soft">
-          {cal.error}
+      {broken.length > 0 && (
+        <div className="mb-4 px-4 py-3 rounded-r text-[12.5px] text-amber bg-amber-soft flex items-start justify-between gap-4">
+          <div>
+            {broken.map((s) => (
+              <div key={s.id}>
+                <b>{s.label}:</b> {s.message ?? "This calendar isn't syncing."}
+              </div>
+            ))}
+            {cal.events.length > 0 && broken.length < cal.sources.length && (
+              <div className="mt-1 text-muted">Meetings from your other calendars are still shown below.</div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("settings")}
+            className="shrink-0 font-semibold underline"
+          >
+            Fix in Settings
+          </button>
         </div>
+      )}
+
+      {wizardOpen && (
+        <CalendarConnect onClose={() => setWizardOpen(false)} onConnected={cal.refresh} />
       )}
 
       {!cal.connected ? (
         <EmptyState
           icon={<CalendarIcon className="w-7 h-7" />}
-          title="Google Calendar not connected"
-          body="Connect your calendar to list upcoming meetings grouped by day, detect Meet/Zoom/Teams links, and auto- or ask-to-record at start time."
+          title="No calendar connected"
+          body="Connect your calendar to list upcoming meetings, detect Meet/Zoom/Teams links, and get a record prompt when a call starts."
           action={
-            <div className="flex flex-col items-center gap-2">
-              <Btn variant="primary" onClick={cal.connect}>
-                {cal.loading ? "Waiting for Google…" : "Connect Google Calendar"}
-              </Btn>
-              <button
-                type="button"
-                onClick={() => onNavigate("settings")}
-                className="text-[12px] text-faint hover:text-muted"
-              >
-                Add the OAuth client ID in Settings first
-              </button>
-            </div>
+            <Btn variant="primary" onClick={() => setWizardOpen(true)}>
+              Connect your calendar
+            </Btn>
           }
         />
       ) : cal.events.length === 0 ? (
         <EmptyState
           icon={<CalendarIcon className="w-7 h-7" />}
-          title={cal.loading ? "Loading meetings…" : "No upcoming meetings"}
+          title={cal.loading ? "Loading meetings…" : broken.length === cal.sources.length ? "Can't load meetings" : "No upcoming meetings"}
           body="Nothing scheduled in the next two weeks. New events will show up here automatically."
         />
       ) : (

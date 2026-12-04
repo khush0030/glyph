@@ -8,5 +8,8 @@
 <dict>
     <key>com.apple.security.device.audio-input</key>
     <true/>
+    <!-- Hardened runtime: required for EventKit (Mac Calendar source). -->
+    <key>com.apple.security.personal-information.calendars</key>
+    <true/>
 </dict>
 </plist>

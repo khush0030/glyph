@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { commands, type Permissions } from "../lib/ipc";
 import { CalendarIcon, CheckIcon } from "./Icons";
+import CalendarConnect from "./calendar/CalendarConnect";
 import Brand from "./Brand";
 
 // First-run permission walk-through (M9). Records on this Mac need two OS
@@ -112,17 +113,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     }
   }
 
-  async function connectCalendar() {
-    setBusy("calendar");
-    try {
-      await commands.calendarConnect();
-      await refresh();
-    } catch (e) {
-      console.error("calendar connect failed", e);
-    } finally {
-      setBusy(null);
-    }
-  }
+  const [wizard, setWizard] = useState(false);
 
   const micDone = perms.mic === "authorized";
   const screenDone = perms.screen === "granted";
@@ -176,22 +167,25 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           />
           <Step
             icon={<CalendarIcon className="w-[19px] h-[19px]" />}
-            title="Google Calendar"
-            desc="Pulls upcoming meetings so Glyph can auto-start recording. You can connect later in Settings."
+            title="Calendar"
+            desc="Shows upcoming meetings so Glyph can offer to record them. Works with Mac Calendar, Google, Outlook and iCloud. You can connect later in Settings."
             state={calendar ? "done" : "todo"}
             optional
             action={
               <button
                 type="button"
-                disabled={busy === "calendar"}
-                onClick={connectCalendar}
+                onClick={() => setWizard(true)}
                 className={`${pillBtn} border border-line hover:border-faint disabled:opacity-60`}
               >
-                {busy === "calendar" ? "Connecting…" : "Connect"}
+                Connect
               </button>
             }
           />
         </div>
+
+        {wizard && (
+          <CalendarConnect onClose={() => setWizard(false)} onConnected={refresh} />
+        )}
 
         <div className="flex items-center justify-between mt-[26px]">
           <button

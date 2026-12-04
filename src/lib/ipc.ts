@@ -53,9 +53,22 @@ export const commands = {
   requestPermissions: () => invoke<Permissions>("request_permissions"),
   openPermissionSettings: () => invoke<void>("open_permission_settings"),
 
-  // Calendar — one or more Google accounts via OAuth (PKCE).
+  // Calendar — any mix of Mac Calendar (EventKit), secret ICS addresses and
+  // Google accounts (OAuth PKCE). Errors are already plain-English strings.
   calendarConnected: () => invoke<boolean>("calendar_connected"),
+  calendarSources: () => invoke<CalendarSourceInfo[]>("calendar_sources"),
+  calendarAppleAccess: () => invoke<AppleCalendarAccess>("calendar_apple_access"),
+  calendarAppleEnable: () => invoke<AppleCalendarAccess>("calendar_apple_enable"),
+  calendarOpenPrivacy: () => invoke<void>("calendar_open_privacy"),
+  calendarAddIcs: (url: string, label?: string) =>
+    invoke<CalendarSourceInfo>("calendar_add_ics", { url, label }),
+  calendarUpdateIcs: (id: string, url: string) =>
+    invoke<CalendarSourceInfo>("calendar_update_ics", { id, url }),
+  calendarRemoveSource: (id: string) => invoke<void>("calendar_remove_source", { id }),
+  calendarOpenUrl: (url: string) => invoke<void>("calendar_open_url", { url }),
+  // Google sign-in in the browser; also the Reconnect action for a dead token.
   calendarConnect: () => invoke<void>("calendar_connect"),
+  calendarCancelConnect: () => invoke<void>("calendar_cancel_connect"),
   // Omit email to disconnect every account; pass one to remove just that account.
   calendarDisconnect: (email?: string) =>
     invoke<void>("calendar_disconnect", { email }),
@@ -119,6 +132,25 @@ export interface CalendarEvent {
   account: string;
   autoRecord: string;
 }
+
+export type CalendarSourceKind = "apple" | "ics" | "google";
+export type CalendarSourceState = "unknown" | "ok" | "needs_reconnect" | "error";
+export interface CalendarSourceInfo {
+  id: string;
+  kind: CalendarSourceKind;
+  label: string;
+  state: CalendarSourceState;
+  /** Plain-English problem + fix when state isn't ok. */
+  message: string | null;
+  lastSyncMs: number | null;
+  eventCount: number | null;
+}
+export type AppleCalendarAccess =
+  | "not_determined"
+  | "granted"
+  | "denied"
+  | "restricted"
+  | "unsupported";
 
 /** What the floating prompt shows. kind: "starting" = calendar start time,
  *  "detected" = a call was joined. */

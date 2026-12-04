@@ -93,8 +93,12 @@ Swift CLI `audiocap`. References: `insidegui/AudioCap`, `AudioTee`.
 - **Output contract:** `{ summary, key_points, decisions, open_questions, action_items[] }`. **Each action item is structured** — `{ text, assignee?, dueHint? }`. Notes are written in **English** (Hindi/Hinglish translated for the notes); the verbatim transcript is preserved unchanged. Treat scratch notes as high-priority. Terse, no preamble.
 - Well under 1¢/meeting on `gpt-4o-mini`. Offer `gpt-4o` ("deep notes") toggle for long, messy calls.
 
-## 8. Calendar — Google Calendar (`CalendarSource`)
-- OAuth (PKCE, system browser, loopback redirect), token in Keychain. Scope: read-only calendar events.
+## 8. Calendar (`CalendarSource`)
+Three sources, any mix, aggregated and de-duplicated (`src-tauri/src/calendar/`):
+- **Mac Calendar** (`apple.rs`, EventKit in-process, recommended default): one TCC prompt (`NSCalendarsFullAccessUsageDescription` + `com.apple.security.personal-information.calendars`), reads whatever Calendar.app syncs (Google, Exchange, iCloud). Skips subscription/birthday calendars.
+- **Calendar link** (`ics.rs`): secret iCal/ICS address from Google / Outlook / iCloud, stored in Keychain (`calendar_sources`). Read-only, no OAuth, no weekly expiry. Parser handles TZID (IANA, Windows names, VTIMEZONE offset), RRULE/EXDATE/RECURRENCE-ID.
+- **Google account** (`google.rs`): OAuth (PKCE, system browser, loopback redirect) with the user's own OAuth client, entered via the in-app setup guide; tokens in Keychain. Also powers Gmail sending.
+- Each source has its own status (`ok` / `needs_reconnect` / `error`) with a plain-English message (`error.rs`); one broken source never hides the others. `invalid_grant` maps to "needs reconnect".
 - Poll events for the next window; parse `conferenceData` / location / description for Meet / Zoom / Teams links.
 - Surface "upcoming meetings" on the Dashboard with per-meeting auto-record setting (Ask / Auto).
 - At an event's start time: if it has a video link, fire the recording trigger per the user's setting (ask-first default). Enhancement: only prompt if the mic is actually in use by a meeting app.
@@ -104,7 +108,7 @@ Swift CLI `audiocap`. References: `insidegui/AudioCap`, `AudioTee`.
 - Asana action-item export was removed on 2026-08-26. Action items live in-app and in PDF / Gmail exports only.
 
 ## 10. IPC contract (frontend ↔ Rust)
-**Commands:** `start_recording {source: manual|calendar, eventId?}` → sessionId; `stop_recording` → noteId; `list_notes`; `get_note {id}`; `update_title`; `save_scratch`; `regenerate_notes {id, model}`; `delete_note`; `delete_audio`; `get_settings`/`set_settings`; `check_permissions`/`open_permission_settings`; `calendar_connect`/`calendar_upcoming`.
+**Commands:** `start_recording {source: manual|calendar, eventId?}` → sessionId; `stop_recording` → noteId; `list_notes`; `get_note {id}`; `update_title`; `save_scratch`; `regenerate_notes {id, model}`; `delete_note`; `delete_audio`; `get_settings`/`set_settings`; `check_permissions`/`open_permission_settings`; `calendar_connect`/`calendar_upcoming`, `calendar_sources`, `calendar_apple_enable`, `calendar_add_ics`/`calendar_update_ics`, `calendar_remove_source`, `calendar_cancel_connect`, `calendar_open_url`, `calendar_open_privacy`.
 **Events:** `transcript://partial`, `transcript://final`, `recording://level`, `recording://status`, `notes://generated`, `meeting://detected {PromptPayload}` (→ prompt window), `meeting://ended` (→ prompt window), `prompt://record {PromptPayload}` (→ main window). Calendar ask-first now shows the same prompt window (via `show_prompt`) rather than a dedicated auto-record event; the earlier `meeting://starting` event is superseded.
 **Prompt window commands:** `show_prompt {payload}` → shown?, `prompt_current`, `prompt_dismiss`, `prompt_timeout`, `prompt_record {payload}`, `detect_set_enabled {enabled}`.
 
@@ -122,7 +126,7 @@ settings(key, value);
 Same interfaces, local implementations: `Transcriber` → whisper.cpp (whisper-rs, Metal, large-v3-turbo); `NoteGenerator` → Ollama (`qwen2.5:7b`). A per-meeting + global toggle. Purpose: zero data leaves the Mac for sensitive client calls, and a direct quality/perf comparison vs cloud. Model download + RAM management required.
 
 ## 13. Open decisions — resolve before the dependent milestone
-1. **Calendar = Google OAuth** (recommended) vs EventKit. Confirm; blocks M5.
+1. ~~Calendar = Google OAuth vs EventKit~~ Resolved 2026-12-04: EventKit (default) + ICS links + optional Google OAuth (see §8).
 2. **Auto-record default = Ask first** (recommended) vs Auto-record all. Confirm; affects M5.
 3. **Devanagari** output (recommended) vs romanized Hindi. Confirm; affects M3 prompt.
 4. **Distribution** — personal Mac (self-sign) vs notarized build. Affects M9.
