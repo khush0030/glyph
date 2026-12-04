@@ -11,11 +11,13 @@ mod detect;
 mod events;
 mod gmail;
 mod keychain;
+mod logging;
 mod notes;
 mod prompt;
 mod stt;
 mod store;
 mod whisper;
+mod window;
 
 use std::sync::Mutex;
 
@@ -24,14 +26,9 @@ use tauri::Manager;
 use commands::Db;
 
 fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "glyph=info".into()),
-        )
-        .init();
+    logging::init();
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .manage(audio::AudioState::default())
@@ -46,6 +43,7 @@ fn main() {
             tracing::info!("glyph db ready at {}", db_path.display());
             app.manage(Db(Mutex::new(conn)));
             detect::start_if_enabled(app.handle());
+            window::present_main(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -61,6 +59,7 @@ fn main() {
             credentials::credential_status,
             audio::start_recording,
             audio::stop_recording,
+            audio::recording_active,
             whisper::transcribe_recording,
             notes::generate_notes,
             calendar::calendar_connected,
@@ -69,6 +68,7 @@ fn main() {
             calendar::calendar_upcoming,
             calendar::calendar_attendees,
             calendar::calendar_accounts,
+            logging::log_client_error,
             prompt::show_prompt,
             prompt::prompt_current,
             prompt::prompt_dismiss,
@@ -91,9 +91,16 @@ fn main() {
             store::notes_cmds::reveal_note_files,
             store::notes_cmds::save_note_pdf,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while building Glyph")
-        .run(|app, event| match event {
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(e) => {
+            // Logged (file + stderr) instead of a bare panic, then exit non-zero.
+            tracing::error!("error while building Glyph: {e}");
+            std::process::exit(1);
+        }
+    };
+    app.run(|app, event| match event {
             // The always-present `prompt` window keeps the runtime's window map
             // non-empty, so Tauri never fires ExitRequested when `main` closes.
             // Without this, the red button would leave Glyph running headless
@@ -101,10 +108,17 @@ fn main() {
             // `app.exit(0)` still produces RunEvent::Exit, so cleanup runs.
             tauri::RunEvent::WindowEvent {
                 label,
-                event: tauri::WindowEvent::CloseRequested { .. },
+                event: tauri::WindowEvent::CloseRequested { api, .. },
                 ..
-            } if label == "main" => app.exit(0),
-            tauri::RunEvent::Exit => detect::shutdown(app),
+            } if label == "main" => window::on_main_close(app, &api),
+            tauri::RunEvent::Exit => {
+                tracing::info!("Glyph exiting");
+                audio::shutdown(app);
+                detect::shutdown(app);
+            }
+            // Dock icon clicked: bring the main window back to the front.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => window::present_main(app),
             _ => {}
         });
 }

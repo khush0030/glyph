@@ -2,6 +2,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import PromptWindow from "./PromptWindow";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { logClientError } from "./lib/errors";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 // Self-hosted fonts (bundled into the app) — a desktop webview can't be relied
 // on to fetch Google Fonts over the network, so ship the weights we use.
@@ -25,6 +27,14 @@ const isPromptWindow = (() => {
   }
 })();
 
+// Anything that escapes a try/catch lands in the log file, not just devtools.
+window.addEventListener("error", (e) => logClientError("window.error", e.error ?? e.message));
+window.addEventListener("unhandledrejection", (e) => logClientError("unhandledrejection", e.reason));
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>{isPromptWindow ? <PromptWindow /> : <App />}</React.StrictMode>
+  <React.StrictMode>
+    <ErrorBoundary name={isPromptWindow ? "prompt" : "main"}>
+      {isPromptWindow ? <PromptWindow /> : <App />}
+    </ErrorBoundary>
+  </React.StrictMode>
 );
