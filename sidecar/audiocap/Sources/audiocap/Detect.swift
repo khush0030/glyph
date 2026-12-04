@@ -5,7 +5,7 @@ import Darwin
 
 // audiocap --detect — headless meeting-join detector for Glyph. Captures NO
 // audio. Once a second it reads two signals:
-//   1. is some process using the default input device?
+//   1. is some non-dictation process capturing mic input? (OpenFlow etc. ignored)
 //      (kAudioDevicePropertyDeviceIsRunningSomewhere — public device metadata,
 //      cheap, read every tick)
 //   2. the running-process list, to attribute the call to a platform
@@ -75,8 +75,77 @@ enum Detect {
         }
     }
 
-    /// True when any process has the default input device running.
+    /// Dictation / voice-typing apps that hold the mic without being a call.
+    /// Matched by bundle ID prefix or by process name (lowercased).
+    static let ignoredBundlePrefixes = [
+        "com.khushbuilds.openflow", "ai.oltaflock.glyph", "com.apple.SpeechRecognitionCore",
+        "com.apple.assistant", "com.apple.Siri", "com.superduper.superwhisper",
+        "com.electron.wispr-flow", "ai.wispr", "com.goodsnooze.macwhisper",
+    ]
+    static let ignoredProcNames: Set<String> = [
+        "openflow", "audiocap", "glyph", "corespeechd", "assistantd", "siri",
+        "superwhisper", "wispr flow", "macwhisper",
+    ]
+
+    /// True when some process that is NOT a dictation app is capturing audio.
+    /// Uses per-process Core Audio objects (macOS 14.4+); falls back to the
+    /// device-level flag if that API is unavailable.
     static func micBusy() -> Bool {
+        if let users = inputProcesses() {
+            return users.contains { !isIgnored(pid: $0.pid, bundle: $0.bundle) }
+        }
+        return deviceBusy()
+    }
+
+    static func isIgnored(pid: pid_t, bundle: String) -> Bool {
+        if !bundle.isEmpty, ignoredBundlePrefixes.contains(where: { bundle.hasPrefix($0) }) {
+            return true
+        }
+        var buf = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        let n = buf.withUnsafeMutableBufferPointer { p in proc_name(pid, p.baseAddress, UInt32(p.count)) }
+        if n > 0, ignoredProcNames.contains(String(cString: buf).lowercased()) { return true }
+        return false
+    }
+
+    /// (pid, bundleID) of every process currently running audio input, or nil
+    /// when the process-object API isn't available.
+    static func inputProcesses() -> [(pid: pid_t, bundle: String)]? {
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyProcessObjectList,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        let sys = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(sys, &addr, 0, nil, &size) == noErr else { return nil }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(sys, &addr, 0, nil, &size, &ids) == noErr else { return nil }
+        var out: [(pid_t, String)] = []
+        for id in ids {
+            var a = AudioObjectPropertyAddress(
+                mSelector: kAudioProcessPropertyIsRunningInput,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain)
+            var running: UInt32 = 0
+            var sz = UInt32(MemoryLayout<UInt32>.size)
+            guard AudioObjectGetPropertyData(id, &a, 0, nil, &sz, &running) == noErr, running != 0 else { continue }
+            a.mSelector = kAudioProcessPropertyPID
+            var pid: pid_t = 0
+            sz = UInt32(MemoryLayout<pid_t>.size)
+            _ = AudioObjectGetPropertyData(id, &a, 0, nil, &sz, &pid)
+            a.mSelector = kAudioProcessPropertyBundleID
+            var cf: Unmanaged<CFString>?
+            sz = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            var bundle = ""
+            if AudioObjectGetPropertyData(id, &a, 0, nil, &sz, &cf) == noErr, let s = cf?.takeRetainedValue() {
+                bundle = s as String
+            }
+            out.append((pid, bundle))
+        }
+        return out
+    }
+
+    /// True when any process has the default input device running.
+    static func deviceBusy() -> Bool {
         var addr = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultInputDevice,
             mScope: kAudioObjectPropertyScopeGlobal,
