@@ -100,7 +100,7 @@ export default function PromptWindow() {
 
   return (
     <div className="h-screen w-screen p-2">
-      <div className="h-full bg-surface/95 backdrop-blur-xl border border-line rounded-[14px] shadow-pop px-4 py-[13px] flex flex-col animate-fade">
+      <div className="h-full bg-surface/95 backdrop-blur-xl border border-line rounded-[14px] shadow-card px-4 py-[13px] flex flex-col animate-fade">
         <div className="flex items-center gap-2">
           <BrandMark size={16} />
           <span className="text-micro font-medium text-muted">

@@ -80,7 +80,7 @@ pub fn from_google_token_error(status: u16, body: &Value) -> CalendarError {
     tracing::warn!("calendar: google token error {status}: {body}");
     match code {
         "invalid_grant" => CalendarError::NeedsReconnect(
-            "Google sign-in expired. Click Reconnect. If this keeps happening every week, set your Google OAuth app to \"In production\" (see the setup guide).".into(),
+            "Sign-in expired. Reconnect in Settings.".into(),
         ),
         "invalid_client" | "unauthorized_client" => CalendarError::NeedsReconnect(
             "Google didn't accept the OAuth client ID or secret. Re-run the Google setup guide and paste them again.".into(),

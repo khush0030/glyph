@@ -92,7 +92,7 @@ export default function Calendar({
         <EmptyState
           icon={<CalendarIcon className="w-6 h-6" />}
           title={cal.loading ? "Loading meetings…" : broken.length === cal.sources.length ? "Can't load meetings" : "No upcoming meetings"}
-          body="Nothing scheduled in the next two weeks. New events will show up here automatically."
+          body={broken.length === cal.sources.length ? "Your calendars need reconnecting before meetings can show here." : "Nothing scheduled in the next two weeks. New events will show up here automatically."}
         />
       ) : (
         groups.map((day) => (
