@@ -183,6 +183,17 @@ export default function PromptWindow({ preview }: { preview?: PromptPayload } = 
               <span className="ml-auto flex items-center gap-[6px] text-[11.5px] text-faint">
                 <BrandMark size={14} /> Glyph
               </span>
+              <button
+                type="button"
+                onClick={dismiss}
+                aria-label="Close"
+                title="Close (esc)"
+                className="-mr-1 w-[22px] h-[22px] grid place-items-center rounded-full text-faint hover:text-ink hover:bg-ink/[0.07] transition-colors"
+              >
+                <svg viewBox="0 0 12 12" className="w-[10px] h-[10px]" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                  <path d="M2 2l8 8M10 2l-8 8" />
+                </svg>
+              </button>
             </div>
             <div className="font-serif text-[19px] leading-[1.25] text-ink truncate mt-[6px]">{title}</div>
           </div>
