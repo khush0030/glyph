@@ -124,7 +124,7 @@ export function installMockIpc() {
             { id: "google_oauth_client_secret", present: false },
           ];
         case "check_permissions":
-          return { mic: "authorized", screen: "denied" };
+          return { mic: "authorized", screen: "denied", accessibility: "denied" };
         case "start_recording":
           levelTimer = setInterval(
             () => emit("recording://level", { rms: 0.15 + Math.random() * 0.6 }),

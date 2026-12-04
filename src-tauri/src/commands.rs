@@ -24,6 +24,7 @@ pub fn open_privacy_settings(app: tauri::AppHandle, pane: String) -> Result<(), 
     let url = match pane.as_str() {
         "microphone" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
         "screen" => "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        "accessibility" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
         _ => "x-apple.systempreferences:com.apple.preference.security?Privacy",
     };
     app.opener()
@@ -38,6 +39,8 @@ pub fn open_privacy_settings(app: tauri::AppHandle, pane: String) -> Result<(), 
 pub struct Permissions {
     pub mic: String,
     pub screen: String,
+    /// granted/denied. Optional: only Zoom / Teams speaker names need it.
+    pub accessibility: String,
 }
 
 // Ask the sidecar (which owns AVFoundation + the system-audio tap) to report
@@ -59,6 +62,7 @@ async fn probe_permissions(app: &tauri::AppHandle, flag: &str) -> Result<Permiss
     Ok(Permissions {
         mic: v["mic"].as_str().unwrap_or("undetermined").to_string(),
         screen: v["screen"].as_str().unwrap_or("denied").to_string(),
+        accessibility: v["accessibility"].as_str().unwrap_or("denied").to_string(),
     })
 }
 
@@ -72,6 +76,13 @@ pub async fn check_permissions(app: tauri::AppHandle) -> Result<Permissions, Str
 #[tauri::command]
 pub async fn request_permissions(app: tauri::AppHandle) -> Result<Permissions, String> {
     probe_permissions(&app, "--request-perms").await
+}
+
+/// Show the macOS Accessibility prompt (Zoom / Teams speaker names), then
+/// report. Separate from `request_permissions`: it is optional.
+#[tauri::command]
+pub async fn request_accessibility(app: tauri::AppHandle) -> Result<Permissions, String> {
+    probe_permissions(&app, "--request-ax").await
 }
 
 /// Open the Screen & System-Audio Recording pane — the one that needs a manual

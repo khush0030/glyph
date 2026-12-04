@@ -262,6 +262,13 @@ glyph/
   it registers there only after the first record attempt; start a recording once,
   then grant access and reopen.
 - **Lost notes?** Restore from a snapshot in the `backups/` folder.
+- **No speaker names on Zoom / Teams calls** — names come from reading the Zoom
+  or Teams desktop window through Accessibility (Google Meet uses the Chrome
+  extension instead). Allow Glyph under System Settings → Privacy → Accessibility.
+  To calibrate on a live call, run
+  `src-tauri/binaries/audiocap-aarch64-apple-darwin --dump-ax zoom` (or `teams`)
+  from Terminal (Terminal needs Accessibility too) and keep the output; the
+  matching rules live in `sidecar/audiocap/Sources/SpeakerLogic/` (`swift test`).
 
 ## License
 

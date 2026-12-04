@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreGraphics
+import ApplicationServices
 
 // Permission probing for Glyph's first-run flow. The sidecar owns AVFoundation
 // and the system-audio tap, so it also owns reporting/requesting the two OS
@@ -27,9 +28,16 @@ enum Permissions {
         CGPreflightScreenCaptureAccess() ? "granted" : "denied"
     }
 
-    /// Print `{"mic":..,"screen":..}` to stdout and exit.
+    /// Accessibility (Zoom / Teams speaker names). Optional: recording works
+    /// without it, only those names are missing.
+    static func accessibilityStatus() -> String {
+        AXIsProcessTrusted() ? "granted" : "denied"
+    }
+
+    /// Print `{"mic":..,"screen":..,"accessibility":..}` to stdout and exit.
     static func report() -> Never {
-        let obj: [String: Any] = ["mic": micStatus(), "screen": screenStatus()]
+        let obj: [String: Any] = ["mic": micStatus(), "screen": screenStatus(),
+                                  "accessibility": accessibilityStatus()]
         if let data = try? JSONSerialization.data(withJSONObject: obj),
            let line = String(data: data, encoding: .utf8) {
             FileHandle.standardOutput.write((line + "\n").data(using: .utf8)!)
@@ -51,6 +59,15 @@ enum Permissions {
         if !CGPreflightScreenCaptureAccess() {
             _ = CGRequestScreenCaptureAccess()
         }
+        report()
+    }
+
+    /// `--request-ax`: show the system Accessibility prompt (adds Glyph to the
+    /// list in System Settings), then report. Kept separate from the mic /
+    /// screen prompts because it is optional (Zoom / Teams speaker names).
+    static func requestAccessibility() -> Never {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
         report()
     }
 }

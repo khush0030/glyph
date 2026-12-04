@@ -1,4 +1,5 @@
-//! Label transcript lines with Google Meet speaker names (see `crate::meet`).
+//! Label transcript lines with meeting speaker names (Google Meet captions or
+//! the Zoom / Teams Accessibility reader; see `crate::meet`).
 //!
 //! Each caption event marks who was speaking from its time until the next
 //! event. A line takes the name that covers most of its time span. Lines the
@@ -13,6 +14,13 @@ use crate::whisper::Seg;
 
 /// Captions appear about a second after the words; shift events back.
 const CAPTION_LAG_MS: i64 = 1_200;
+/// Zoom / Teams speaking indicators react faster (voice activity, plus our
+/// 400 ms poll and 300 ms settle).
+const AX_LAG_MS: i64 = 500;
+
+fn lag(e: &Ev) -> i64 {
+    if e.app.is_some() { AX_LAG_MS } else { CAPTION_LAG_MS }
+}
 /// Events cover at most this long after they start (silence, missed events).
 const MAX_SPAN_MS: i64 = 30_000;
 /// The winning name must cover this share of the line's covered time.
@@ -36,8 +44,8 @@ fn spans(events: &[Ev], rec_start: i64) -> Vec<(i64, i64, &str, bool)> {
     ev.iter()
         .enumerate()
         .map(|(i, e)| {
-            let a = e.t - rec_start - CAPTION_LAG_MS;
-            let next = ev.get(i + 1).map(|n| n.t - rec_start - CAPTION_LAG_MS).unwrap_or(i64::MAX);
+            let a = e.t - rec_start - lag(e);
+            let next = ev.get(i + 1).map(|n| n.t - rec_start - lag(n)).unwrap_or(i64::MAX);
             (a, next.min(a + MAX_SPAN_MS), e.name.as_str(), e.is_self)
         })
         .collect()
@@ -129,7 +137,7 @@ mod tests {
         Seg { text: text.into(), lang: "en".into(), start_ms: a, end_ms: b, is_final: true, original_text: None }
     }
     fn ev(t: i64, name: &str, me: bool) -> Ev {
-        Ev { t, name: name.into(), is_self: me }
+        Ev { t, name: name.into(), is_self: me, app: None }
     }
 
     #[test]

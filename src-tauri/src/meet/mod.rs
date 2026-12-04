@@ -1,10 +1,16 @@
-//! Google Meet speaker names, from the Glyph Meet extension (extension/meet).
+//! Meeting speaker names: one in-memory buffer of speaker-change events, fed by
+//! two sources.
 //!
-//! The extension reads who is speaking from Meet's live captions and posts
-//! speaker changes to this tiny local server (127.0.0.1 only, extension
-//! origins only). Events are buffered in memory; when a recording stops they
-//! are saved beside the WAV as `rec-<ts>.meet.json`, and after transcription
-//! `transcript::meet` turns them into per-line speaker names.
+//! - Google Meet: the Glyph Meet extension (extension/meet) reads who is
+//!   speaking from Meet's live captions and posts speaker changes to this tiny
+//!   local server (127.0.0.1 only, extension origins only).
+//! - Zoom / Microsoft Teams desktop: `audiocap --speakers` reads the meeting
+//!   window through the macOS Accessibility API while recording; `audio` parses
+//!   its stdout lines with [`ingest_sidecar_line`].
+//!
+//! When a recording stops the events are saved beside the WAV as
+//! `rec-<ts>.meet.json` (name kept for compatibility, whatever the app), and
+//! after transcription `transcript::meet` turns them into per-line names.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -28,6 +34,10 @@ pub struct Ev {
     /// The Glyph user themself ("You" in Meet's captions).
     #[serde(default, rename = "self")]
     pub is_self: bool,
+    /// Source app: absent = Google Meet captions; "zoom" / "teams" = the
+    /// Accessibility reader (no caption lag).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
 
 #[derive(Default)]
@@ -74,7 +84,7 @@ fn ingest(p: Post) {
         // Same speaker repeated = still talking (keeps their span alive);
         // drop only near-duplicates.
         if b.events.back().map_or(true, |l| l.name != name || l.is_self != e.is_self || e.t - l.t >= 2_000) {
-            b.events.push_back(Ev { t: e.t, name: name.to_string(), is_self: e.is_self });
+            b.events.push_back(Ev { t: e.t, name: name.to_string(), is_self: e.is_self, app: e.app.clone() });
         }
     }
     for n in p.participants {
@@ -87,6 +97,38 @@ fn ingest(p: Post) {
         b.events.pop_front();
     }
     b.participants.retain(|_, t| *t >= now - KEEP_MS);
+}
+
+/// One stdout line of `audiocap --speakers` → the buffer. Returns true when
+/// it was a speaker / participants event.
+pub fn ingest_sidecar_line(line: &[u8]) -> bool {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(line) else { return false };
+    let app = v.get("app").and_then(|a| a.as_str()).map(str::to_string);
+    match v.get("evt").and_then(|e| e.as_str()) {
+        Some("speaker") => {
+            let (Some(t), Some(name)) = (v.get("t").and_then(|t| t.as_i64()), v.get("name").and_then(|n| n.as_str()))
+            else {
+                return false;
+            };
+            let is_self = v.get("self").and_then(|s| s.as_bool()).unwrap_or(false);
+            ingest(Post { events: vec![Ev { t, name: name.to_string(), is_self, app }], participants: vec![] });
+            true
+        }
+        Some("participants") => {
+            let names = v
+                .get("names")
+                .and_then(|n| n.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            ingest(Post { events: vec![], participants: names });
+            true
+        }
+        Some("status") => {
+            tracing::info!("speakers: {}", String::from_utf8_lossy(line));
+            false
+        }
+        _ => false,
+    }
 }
 
 /// `rec-123.wav` → `rec-123.meet.json`.
@@ -225,5 +267,19 @@ mod tests {
         assert_eq!(meet_path("/x/rec-1700.wav"), "/x/rec-1700.meet.json");
         assert_eq!(wav_start_ms("/x/rec-1700.wav"), Some(1700));
         assert_eq!(wav_start_ms("/x/other.wav"), None);
+    }
+
+    #[test]
+    fn sidecar_lines_feed_the_buffer() {
+        let t = now_ms();
+        let line = format!(r#"{{"evt":"speaker","t":{t},"name":"Zed Quinn","self":false,"app":"zoom"}}"#);
+        assert!(ingest_sidecar_line(line.as_bytes()));
+        assert!(ingest_sidecar_line(br#"{"evt":"participants","names":["Zed Quinn","Yo Ra"],"app":"teams"}"#));
+        assert!(!ingest_sidecar_line(br#"{"evt":"status","ax":"denied"}"#));
+        assert!(!ingest_sidecar_line(b"garbage"));
+        let g = BUF.lock().unwrap();
+        let b = g.as_ref().unwrap();
+        assert!(b.events.iter().any(|e| e.name == "Zed Quinn" && e.app.as_deref() == Some("zoom")));
+        assert!(b.participants.contains_key("Yo Ra"));
     }
 }

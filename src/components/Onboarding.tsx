@@ -40,7 +40,7 @@ function PermRow({
 
 export default function Onboarding({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState(0);
-  const [perms, setPerms] = useState<Permissions>({ mic: "undetermined", screen: "denied" });
+  const [perms, setPerms] = useState<Permissions>({ mic: "undetermined", screen: "denied", accessibility: "denied" });
   const [calendar, setCalendar] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [key, setKey] = useState("");
@@ -109,6 +109,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
 
   const micDone = perms.mic === "authorized";
   const screenDone = perms.screen === "granted";
+  const axDone = perms.accessibility === "granted";
   const isLocal = engine !== "cloud";
   const last = step === STEPS.length - 1;
   const next = () => (last ? onDone() : setStep((s) => s + 1));
@@ -171,6 +172,24 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
             action={
               <Btn sm onClick={() => commands.openPermissionSettings()}>
                 Open Settings
+              </Btn>
+            }
+          />
+          <PermRow
+            icon={<ShieldIcon className="w-[17px] h-[17px]" />}
+            title="Speaker names (optional)"
+            desc="Lets Glyph read who is speaking in the Zoom and Teams apps. Turn on Glyph under Accessibility."
+            done={axDone}
+            action={
+              <Btn
+                sm
+                onClick={async () => {
+                  const p = await commands.requestAccessibility();
+                  setPerms(p);
+                  if (p.accessibility !== "granted") await commands.openPrivacySettings("accessibility");
+                }}
+              >
+                Allow
               </Btn>
             }
           />

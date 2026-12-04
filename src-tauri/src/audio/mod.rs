@@ -47,6 +47,8 @@ pub struct Session {
     wav_path: String,
     /// Fires when the pipeline has finalized the WAV header.
     done: Option<oneshot::Receiver<()>>,
+    /// `audiocap --speakers` (Zoom / Teams names), when one of them is running.
+    speakers: Option<CommandChild>,
 }
 
 /// Whether a recording session exists (live, reconnecting, or interrupted but
@@ -73,6 +75,9 @@ pub fn shutdown(app: &AppHandle) {
     let state = app.state::<AudioState>();
     let mut guard = state.0.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(mut s) = guard.take() {
+        if let Some(c) = s.speakers.take() {
+            let _ = c.kill();
+        }
         if let Some(c) = s.child.take() {
             if let Err(e) = c.kill() {
                 tracing::warn!("audio: kill sidecar on exit failed: {e}");
@@ -125,11 +130,14 @@ pub fn start_recording(app: AppHandle, source: String) -> Result<String, String>
     let (done_tx, done_rx) = oneshot::channel();
     tauri::async_runtime::spawn(pipeline(app.clone(), id, rx, wav, act, done_tx));
 
+    let speakers = spawn_speakers(&app);
+
     *guard = Some(Session {
         id,
         child: Some(child),
         wav_path: wav_str.clone(),
         done: Some(done_rx),
+        speakers,
     });
     Ok(wav_str)
 }
@@ -146,6 +154,57 @@ fn spawn_sidecar(
         .map_err(|e| e.to_string())
 }
 
+/// Process names of the meeting apps whose window we can read: Zoom, new
+/// Teams (MSTeams, com.microsoft.teams2) and classic Teams.
+const SPEAKER_APPS: [&str; 3] = ["zoom.us", "MSTeams", "Microsoft Teams"];
+
+fn meeting_app_running() -> bool {
+    SPEAKER_APPS.iter().any(|name| {
+        std::process::Command::new("/usr/bin/pgrep")
+            .args(["-xq", name])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    })
+}
+
+/// Start `audiocap --speakers` when Zoom or Teams is running; its stdout
+/// speaker / participant lines go into the shared `meet` buffer. Best-effort:
+/// recording never depends on it (missing Accessibility permission just means
+/// no names; the sidecar reports that as a status line).
+fn spawn_speakers(app: &AppHandle) -> Option<CommandChild> {
+    if !meeting_app_running() {
+        return None;
+    }
+    let (mut rx, child) = match app.shell().sidecar("audiocap").and_then(|c| c.args(["--speakers"]).spawn()) {
+        Ok(x) => x,
+        Err(e) => {
+            tracing::warn!("speakers: spawn failed: {e}");
+            return None;
+        }
+    };
+    tracing::info!("speakers: reading Zoom / Teams window for names");
+    tauri::async_runtime::spawn(async move {
+        let mut buf: Vec<u8> = Vec::new();
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                CommandEvent::Stdout(bytes) => {
+                    buf.extend_from_slice(&bytes);
+                    drain_lines(&mut buf, |l| {
+                        crate::meet::ingest_sidecar_line(l);
+                    });
+                    if buf.len() > MAX_LINE {
+                        buf.clear();
+                    }
+                }
+                CommandEvent::Terminated(_) => break,
+                _ => {}
+            }
+        }
+    });
+    Some(child)
+}
+
 /// Stops the recording and returns the WAV path once its header is final.
 /// Succeeds even if the sidecar already died — the audio captured is kept.
 #[tauri::command]
@@ -159,8 +218,12 @@ pub async fn stop_recording(app: AppHandle) -> Result<String, String> {
         child,
         wav_path,
         done,
+        speakers,
         ..
     } = session;
+    if let Some(c) = speakers {
+        let _ = c.kill();
+    }
     // Killing the sidecar ends its event stream → the pipeline (which no longer
     // finds this session in AudioState) finalizes the WAV and signals `done`.
     if let Some(c) = child {
