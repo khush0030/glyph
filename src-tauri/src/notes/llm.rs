@@ -74,12 +74,24 @@ impl ChatBackend for OpenAiCompat {
     }
 
     async fn chat(&self, req: &ChatRequest<'_>) -> Result<String, NotesError> {
+        // Careful reasoning only where it pays: the structured notes. Plain-text passes (proofread, condense) are line-by-line
+        // rewrites and run fine on "low", which roughly halves cloud time.
+        let reasons = self.extra.get("reasoning_effort").is_some();
+        // Structured passes (notes, verify) keep medium: verify on low raised
+        // false alarms that forced a second notes run and misassigned owners.
+        let careful = req.schema.is_some();
+        let effort = if careful { "medium" } else { "low" };
+        let headroom = match (reasons, careful) {
+            (false, _) => 0,
+            (true, true) => 10_000,
+            (true, false) => 3_000,
+        };
         let mut body = json!({
             "model": self.model,
             "temperature": req.temperature,
             // Reasoning tokens count against max_tokens on Sarvam; give the
             // thinking its own headroom so the answer isn't cut off.
-            "max_tokens": req.max_tokens + if self.extra.get("reasoning_effort").is_some() { 10_000 } else { 0 },
+            "max_tokens": req.max_tokens + headroom,
             "messages": [
                 { "role": "system", "content": req.system },
                 { "role": "user", "content": req.user }
@@ -100,11 +112,15 @@ impl ChatBackend for OpenAiCompat {
             for (k, v) in extra {
                 b.insert(k.clone(), v.clone());
             }
+            if reasons {
+                b.insert("reasoning_effort".into(), json!(effort));
+            }
         }
         let mut rb = http()?.post(&self.url).json(&body);
         if let Some(k) = &self.api_key {
             rb = rb.bearer_auth(k);
         }
+        let started = std::time::Instant::now();
         let resp = rb.send().await.map_err(|e| NotesError::Http(e.to_string()))?;
         let status = resp.status();
         let v: Value = resp.json().await.map_err(|e| NotesError::Http(e.to_string()))?;
@@ -123,6 +139,15 @@ impl ChatBackend for OpenAiCompat {
         // in plain JSON text even when a tool is forced).
         if std::env::var("GLYPH_DEBUG_LLM").is_ok() {
             eprintln!("RAW LLM: {msg}");
+        }
+        if std::env::var("GLYPH_TIME_LLM").is_ok() {
+            eprintln!(
+                "LLM CALL {:.1}s effort={} schema={} usage={}",
+                started.elapsed().as_secs_f32(),
+                effort,
+                req.schema.is_some(),
+                v.get("usage").map(|u| u.to_string()).unwrap_or_default()
+            );
         }
         if let Some(args) = msg
             .pointer("/tool_calls/0/function/arguments")
