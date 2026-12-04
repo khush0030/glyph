@@ -30,8 +30,8 @@ function Row({ item, onDelete }: { item: DisplayActionItem; onDelete?: () => voi
         {done && <CheckIcon className="w-[11px] h-[11px]" />}
       </button>
       <div
-        className={`flex-1 font-serif text-[16px] leading-[1.55] ${done ? "text-faint line-through" : "text-ink"} ${
-          isDevanagari(item.text) ? "dev text-[15px]" : ""
+        className={`flex-1 font-serif text-[17px] leading-[1.55] ${done ? "text-faint line-through" : "text-ink"} ${
+          isDevanagari(item.text) ? "dev text-[16px]" : ""
         }`}
       >
         {item.text}
@@ -39,9 +39,9 @@ function Row({ item, onDelete }: { item: DisplayActionItem; onDelete?: () => voi
       <div className="flex items-center gap-2 shrink-0 mt-[2px]">
         {item.dueHint && <span className="text-micro text-muted bg-sunken rounded-full px-2 py-[2px]">{item.dueHint}</span>}
         {av && (
-          <span className="inline-flex items-center gap-[6px] text-[12px] text-muted">
+          <span className="inline-flex items-center gap-[6px] text-[13px] text-muted">
             <span
-              className="w-[18px] h-[18px] rounded-full text-white grid place-items-center text-[9.5px] font-semibold"
+              className="w-[18px] h-[18px] rounded-full text-white grid place-items-center text-[10.5px] font-semibold"
               style={{ background: av.color }}
             >
               {av.initial}
@@ -53,7 +53,7 @@ function Row({ item, onDelete }: { item: DisplayActionItem; onDelete?: () => voi
           <button
             type="button"
             onClick={onDelete}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-faint hover:text-rec text-[16px] leading-none w-5 h-5 transition-opacity"
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-faint hover:text-rec text-[17px] leading-none w-5 h-5 transition-opacity"
             aria-label="Delete action item"
           >
             ×

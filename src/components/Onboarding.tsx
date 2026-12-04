@@ -30,7 +30,7 @@ function PermRow({
         {done ? <CheckIcon className="w-[16px] h-[16px]" /> : icon}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-[13.5px] font-medium text-ink">{title}</div>
+        <div className="text-[14.5px] font-medium text-ink">{title}</div>
         <div className="text-small text-muted mt-[2px]">{desc}</div>
       </div>
       <div className="shrink-0">{done ? <Pill tone="ok">Allowed</Pill> : action}</div>
@@ -118,16 +118,16 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     body = (
       <>
         <BrandMark size={44} />
-        <h1 className="font-serif text-[40px] leading-[1.1] tracking-[-0.015em] text-ink mt-8">
+        <h1 className="font-serif text-[41px] leading-[1.1] tracking-[-0.015em] text-ink mt-8">
           Meetings, written up
           <br />
           <span className="italic text-muted">while you listen.</span>
         </h1>
-        <p className="text-[14.5px] text-muted mt-4 max-w-[440px] leading-[1.6]">
+        <p className="text-[15.5px] text-muted mt-4 max-w-[440px] leading-[1.6]">
           Glyph records your calls, transcribes Hindi, English and Hinglish, and turns it all into
           clean notes and to-dos. Setup takes about two minutes.
         </p>
-        <ul className="mt-8 space-y-3 text-[13.5px] text-prose">
+        <ul className="mt-8 space-y-3 text-[14.5px] text-prose">
           {[
             [LockIcon, "Your notes and recordings stay on this Mac."],
             [KeyIcon, "Runs on this Mac by default, or with your own AI key."],
@@ -148,7 +148,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     body = (
       <>
         <h1 className="font-serif text-title text-ink">Let Glyph hear the meeting</h1>
-        <p className="text-[14px] text-muted mt-2 mb-7 max-w-[460px]">
+        <p className="text-[15px] text-muted mt-2 mb-7 max-w-[460px]">
           macOS asks you to allow two things. Glyph only listens while you are recording.
         </p>
         <div className="bg-surface border border-line rounded-rl shadow-card divide-y divide-line-soft">
@@ -181,7 +181,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     body = (
       <>
         <h1 className="font-serif text-title text-ink">Where should meetings be processed?</h1>
-        <p className="text-[14px] text-muted mt-2 mb-6 max-w-[470px]">
+        <p className="text-[15px] text-muted mt-2 mb-6 max-w-[470px]">
           Local runs transcription and notes entirely on this Mac. Cloud uses your own Sarvam AI key,
           so you pay them directly. Either way, transcripts and notes are in English and the words as
           spoken are kept.
@@ -206,7 +206,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           </div>
         ) : (
           <div className="mt-6 max-w-[480px]">
-            <label className="block text-[12px] font-medium text-muted mb-[6px]" htmlFor="ob-key">
+            <label className="block text-[13px] font-medium text-muted mb-[6px]" htmlFor="ob-key">
               Sarvam AI key
             </label>
             <div className="flex gap-2">
@@ -217,7 +217,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
                 onChange={(e) => setKey(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && saveKey()}
                 placeholder="Paste your key"
-                className="field font-mono text-[12.5px] placeholder:font-sans"
+                className="field font-mono text-[13.5px] placeholder:font-sans"
               />
               <Btn variant="primary" onClick={saveKey} disabled={!key.trim() || busy === "key"}>
                 Save
@@ -235,7 +235,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     body = (
       <>
         <h1 className="font-serif text-title text-ink">Connect your calendar</h1>
-        <p className="text-[14px] text-muted mt-2 mb-7 max-w-[460px]">
+        <p className="text-[15px] text-muted mt-2 mb-7 max-w-[460px]">
           Optional. Glyph shows what’s next and offers to record when a meeting starts. It never edits
           your calendar.
         </p>
@@ -262,10 +262,10 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           <SparkleIcon className="w-5 h-5" />
         </div>
         <h1 className="font-serif text-title text-ink mt-6">You’re ready.</h1>
-        <p className="text-[14px] text-muted mt-2 mb-7 max-w-[460px]">
+        <p className="text-[15px] text-muted mt-2 mb-7 max-w-[460px]">
           Start a recording any time. A red dot shows whenever Glyph is listening.
         </p>
-        <div className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-3 text-[13px] text-prose max-w-[360px]">
+        <div className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-3 text-[14px] text-prose max-w-[360px]">
           <Kbd>⇧⌘R</Kbd> <span>Start or stop recording</span>
           <Kbd>⌘N</Kbd> <span>New blank note</span>
           <Kbd>⌘1–3</Kbd> <span>Home, Calendar, Notes</span>

@@ -59,7 +59,7 @@ export function Row({
         <div className="flex items-start gap-3 min-w-0">
           {icon && <div className="text-muted mt-[2px] shrink-0">{icon}</div>}
           <div className="min-w-0">
-            <div className="text-[13.5px] font-medium text-ink">{title}</div>
+            <div className="text-[14.5px] font-medium text-ink">{title}</div>
             {desc && <div className="text-small text-muted mt-[3px] max-w-[470px]">{desc}</div>}
           </div>
         </div>
@@ -163,7 +163,7 @@ export function Empty({
   return (
     <div className="border border-dashed border-line rounded-r px-8 py-10 flex flex-col items-center text-center">
       {icon && <div className="text-faint mb-3">{icon}</div>}
-      <div className="font-serif text-[18px] text-ink">{title}</div>
+      <div className="font-serif text-[19px] text-ink">{title}</div>
       {body && <div className="text-small text-muted mt-[6px] max-w-[360px]">{body}</div>}
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -200,7 +200,7 @@ export function Tag({ type }: { type: "Client" | "Internal" }) {
 /** Coloured dot + label (platforms, sources). */
 export function Badge({ color, children }: { color: string; children: ReactNode }) {
   return (
-    <span className="text-[12px] text-muted inline-flex items-center gap-[6px]">
+    <span className="text-[13px] text-muted inline-flex items-center gap-[6px]">
       <span className="w-[6px] h-[6px] rounded-full shrink-0" style={{ background: color }} />
       {children}
     </span>
@@ -240,7 +240,7 @@ export function ConnPill({ children }: { children: ReactNode }) {
 /** Keyboard shortcut hint, e.g. <Kbd>⌘N</Kbd>. */
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="font-sans text-[10.5px] text-faint border border-line rounded-[5px] px-[5px] py-[1px] leading-none">
+    <kbd className="font-sans text-[11.5px] text-faint border border-line rounded-[5px] px-[5px] py-[1px] leading-none">
       {children}
     </kbd>
   );
@@ -278,7 +278,7 @@ export function Seg({
           role="radio"
           aria-checked={on === i}
           onClick={() => select(i)}
-          className={`text-[12px] px-[10px] py-[4px] rounded-[6px] transition-colors duration-150 ${
+          className={`text-[13px] px-[10px] py-[4px] rounded-[6px] transition-colors duration-150 ${
             on === i
               ? "bg-surface text-ink font-medium shadow-[0_1px_2px_rgba(40,30,20,.08),0_0_0_0.5px_rgba(40,30,20,.06)]"
               : "bg-transparent text-muted hover:text-ink"
@@ -345,7 +345,7 @@ export function Btn({
 }) {
   const base =
     "inline-flex items-center justify-center gap-[7px] whitespace-nowrap font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:translate-y-[0.5px] disabled:opacity-45 disabled:pointer-events-none";
-  const size = sm ? "text-[12.5px] h-[28px] px-[10px] rounded-[7px]" : "text-[13px] h-[32px] px-[13px] rounded-rs";
+  const size = sm ? "text-[13.5px] h-[28px] px-[10px] rounded-[7px]" : "text-[14px] h-[32px] px-[13px] rounded-rs";
   const variants: Record<BtnVariant, string> = {
     default: "border border-line bg-surface text-ink shadow-card hover:border-faint/60",
     primary: "border border-transparent bg-ink text-bg hover:bg-ink/85",
@@ -407,7 +407,7 @@ export function Field({
 }) {
   return (
     <label className="block mb-4">
-      <span className="block text-[12px] font-medium text-muted mb-[6px]">{label}</span>
+      <span className="block text-[13px] font-medium text-muted mb-[6px]">{label}</span>
       {children}
       {hint && <span className="block text-micro text-faint mt-[6px]">{hint}</span>}
     </label>

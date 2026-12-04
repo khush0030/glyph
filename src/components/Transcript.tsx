@@ -36,10 +36,10 @@ export default function Transcript({
     <div className="selectable space-y-[14px]">
       {segments.map((seg, i) => (
         <div key={i} className="grid grid-cols-[48px_1fr] gap-4">
-          <div className="text-[11.5px] text-faint pt-[4px] tabular-nums">{fmtTime(seg.startMs)}</div>
+          <div className="text-[12.5px] text-faint pt-[4px] tabular-nums">{fmtTime(seg.startMs)}</div>
           <p
             className={`text-prose ${
-              isDevanagari(seg.text) ? "dev text-[14.5px] leading-[1.75]" : "font-serif text-[16px] leading-[1.6]"
+              isDevanagari(seg.text) ? "dev text-[15.5px] leading-[1.75]" : "font-serif text-[17px] leading-[1.6]"
             }`}
           >
             {seg.text}
@@ -48,8 +48,8 @@ export default function Transcript({
       ))}
       {partial && (
         <div className="grid grid-cols-[48px_1fr] gap-4">
-          <div className="text-[11.5px] text-faint pt-[4px]">·</div>
-          <p className={`text-faint ${isDevanagari(partial) ? "dev text-[14.5px] leading-[1.75]" : "font-serif text-[16px] leading-[1.6]"}`}>
+          <div className="text-[12.5px] text-faint pt-[4px]">·</div>
+          <p className={`text-faint ${isDevanagari(partial) ? "dev text-[15.5px] leading-[1.75]" : "font-serif text-[17px] leading-[1.6]"}`}>
             {partial}
           </p>
         </div>

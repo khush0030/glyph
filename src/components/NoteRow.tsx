@@ -25,7 +25,7 @@ export default function NoteRow({
       className="group w-full flex items-center gap-4 px-5 h-[52px] text-left transition-colors hover:bg-ink/[0.025] focus-visible:bg-ink/[0.03]"
     >
       <span className={`w-[6px] h-[6px] rounded-full shrink-0 ${src.dot}`} title={src.label} />
-      <span className="flex-1 min-w-0 text-[14px] font-medium text-ink truncate">
+      <span className="flex-1 min-w-0 text-[15px] font-medium text-ink truncate">
         {note.title || "Untitled"}
       </span>
       {count > 0 && (
@@ -33,7 +33,7 @@ export default function NoteRow({
           {count} to-do{count === 1 ? "" : "s"}
         </span>
       )}
-      <span className="text-[12px] text-faint shrink-0 tabular-nums w-[92px] text-right">{noteTime(note.updatedAt)}</span>
+      <span className="text-[13px] text-faint shrink-0 tabular-nums w-[92px] text-right">{noteTime(note.updatedAt)}</span>
       <ChevronRightIcon className="w-[14px] h-[14px] text-faint opacity-0 group-hover:opacity-100 transition-opacity -mr-1" />
     </button>
   );

@@ -165,7 +165,7 @@ export default function ProcessingSettings({
               aria-label={title}
               value={sel?.id ?? ""}
               onChange={(e) => pick(key, e.target.value)}
-              className="field h-[28px] py-0 text-[12.5px] w-auto max-w-[230px]"
+              className="field h-[28px] py-0 text-[13.5px] w-auto max-w-[230px]"
             >
               {models.map((m) => (
                 <option key={m.id} value={m.id}>

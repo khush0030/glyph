@@ -95,7 +95,7 @@ function CredentialCard({
       <div className="flex items-start justify-between gap-6">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-[13.5px] font-medium text-ink">{field.title}</span>
+            <span className="text-[14.5px] font-medium text-ink">{field.title}</span>
             {present ? <Pill tone="ok">Saved</Pill> : <Pill tone="off" dot={false}>Not added</Pill>}
           </div>
           <div className="text-small text-muted mt-[3px] max-w-[520px]">{field.desc}</div>
@@ -112,7 +112,7 @@ function CredentialCard({
             placeholder={present ? "Saved. Paste a new key to replace it" : field.placeholder}
             aria-label={field.title}
             spellCheck={false}
-            className="field pr-14 font-mono text-[12.5px] placeholder:font-sans"
+            className="field pr-14 font-mono text-[13.5px] placeholder:font-sans"
           />
           {value && (
             <button

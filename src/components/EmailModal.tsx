@@ -130,7 +130,7 @@ export default function EmailModal({
       <Field label="To" hint={loadingAttendees ? "Looking up attendees in your calendar…" : "Press Enter or comma to add someone."}>
         <div className="flex flex-wrap items-center gap-[6px] bg-surface border border-line rounded-[8px] px-2 py-[5px] focus-within:border-indigo/60 focus-within:shadow-[0_0_0_3px_rgb(var(--c-indigo)/0.14)] transition-[border-color,box-shadow]">
           {recipients.map((e) => (
-            <span key={e} className="inline-flex items-center gap-[5px] text-[12.5px] bg-sunken text-ink rounded-full pl-[10px] pr-[5px] py-[2px]">
+            <span key={e} className="inline-flex items-center gap-[5px] text-[13.5px] bg-sunken text-ink rounded-full pl-[10px] pr-[5px] py-[2px]">
               {e}
               <button
                 type="button"
@@ -154,7 +154,7 @@ export default function EmailModal({
             onBlur={addDraft}
             placeholder={recipients.length ? "Add another…" : "name@company.com"}
             aria-label="Add recipient"
-            className="flex-1 min-w-[140px] bg-transparent border-none outline-none py-[3px] px-1 text-[13.5px] text-ink placeholder:text-faint"
+            className="flex-1 min-w-[140px] bg-transparent border-none outline-none py-[3px] px-1 text-[14.5px] text-ink placeholder:text-faint"
           />
         </div>
       </Field>

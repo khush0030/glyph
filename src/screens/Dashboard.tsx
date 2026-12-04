@@ -25,8 +25,8 @@ function NextMeeting({ ev, onRecord }: { ev: CalendarEvent; onRecord: () => void
     <Card className="px-6 py-5">
       <div className="flex items-center gap-6">
         <div className="flex-1 min-w-0">
-          <div className="text-[12px] font-medium text-indigo mb-[6px]">{relStart(ev.startTs)}</div>
-          <div className="font-serif text-[22px] leading-[1.25] text-ink truncate">{ev.title}</div>
+          <div className="text-[13px] font-medium text-indigo mb-[6px]">{relStart(ev.startTs)}</div>
+          <div className="font-serif text-[23px] leading-[1.25] text-ink truncate">{ev.title}</div>
           <div className="text-small text-muted mt-[6px] flex items-center gap-2">
             <span className="tabular-nums">
               {t} {ampm}
@@ -63,7 +63,7 @@ export default function Dashboard({
     <button
       type="button"
       onClick={() => onNavigate(p)}
-      className="text-[12px] text-muted hover:text-ink inline-flex items-center gap-[2px]"
+      className="text-[13px] text-muted hover:text-ink inline-flex items-center gap-[2px]"
     >
       View all <ChevronRightIcon className="w-[12px] h-[12px]" />
     </button>

@@ -38,7 +38,7 @@ export default function Calendar({
               <button
                 type="button"
                 onClick={() => onNavigate("settings")}
-                className="text-[12px] text-muted hover:text-ink px-1"
+                className="text-[13px] text-muted hover:text-ink px-1"
               >
                 Manage
               </button>

@@ -26,7 +26,7 @@ export default function RecordingBar({
       <div className="sticky top-0 z-30 flex justify-center pointer-events-none">
         <div
           role="status"
-          className="pointer-events-auto mt-2 flex items-center gap-3 pl-4 pr-[6px] h-[36px] rounded-full bg-surface/95 backdrop-blur border border-line shadow-pop text-[12.5px] text-ink animate-fade"
+          className="pointer-events-auto mt-2 flex items-center gap-3 pl-4 pr-[6px] h-[36px] rounded-full bg-surface/95 backdrop-blur border border-line shadow-pop text-[13.5px] text-ink animate-fade"
         >
           <span>{ctl.notice}</span>
           <button
@@ -45,7 +45,7 @@ export default function RecordingBar({
     <div className="sticky top-0 z-30 flex justify-center pointer-events-none">
       <div
         role="status"
-        className="pointer-events-auto mt-2 flex items-center gap-3 pl-3 pr-[6px] h-[36px] rounded-full bg-surface/95 backdrop-blur border border-line shadow-pop text-[12.5px] animate-fade"
+        className="pointer-events-auto mt-2 flex items-center gap-3 pl-3 pr-[6px] h-[36px] rounded-full bg-surface/95 backdrop-blur border border-line shadow-pop text-[13.5px] animate-fade"
       >
         {ctl.recording ? (
           <>

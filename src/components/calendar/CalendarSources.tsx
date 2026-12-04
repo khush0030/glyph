@@ -54,7 +54,7 @@ export default function CalendarSources({
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[13.5px] font-medium text-ink truncate">{s.label}</span>
+                <span className="text-[14.5px] font-medium text-ink truncate">{s.label}</span>
                 <SourceStatusChip state={s.state} />
               </div>
               <div className="text-micro text-faint mt-[3px]">

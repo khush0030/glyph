@@ -57,13 +57,13 @@ export default {
       },
       fontSize: {
         // Type scale. Serif sizes for display/title/heading, sans for the rest.
-        display: ["34px", { lineHeight: "1.12", letterSpacing: "-0.015em" }],
-        title: ["26px", { lineHeight: "1.2", letterSpacing: "-0.01em" }],
-        heading: ["19px", { lineHeight: "1.3", letterSpacing: "-0.005em" }],
-        doc: ["16.5px", { lineHeight: "1.7" }],
-        body: ["14px", { lineHeight: "1.55" }],
-        small: ["12.5px", { lineHeight: "1.45" }],
-        micro: ["11px", { lineHeight: "1.35" }],
+        display: ["35px", { lineHeight: "1.12", letterSpacing: "-0.015em" }],
+        title: ["27px", { lineHeight: "1.2", letterSpacing: "-0.01em" }],
+        heading: ["20px", { lineHeight: "1.3", letterSpacing: "-0.005em" }],
+        doc: ["17.5px", { lineHeight: "1.7" }],
+        body: ["15px", { lineHeight: "1.55" }],
+        small: ["13.5px", { lineHeight: "1.45" }],
+        micro: ["12px", { lineHeight: "1.35" }],
       },
       boxShadow: {
         card: "var(--shadow-card)",
