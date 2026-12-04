@@ -1,8 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { logClientError } from "../lib/errors";
+import { Btn } from "./ui";
 
 /** Catches render errors so one broken view can't blank the whole window.
- *  Plain on purpose: the redesign restyles it. */
+ *  Uses the Quiet paper tokens so it reads as part of the app. */
 export default class ErrorBoundary extends Component<
   { name: string; children: ReactNode },
   { failed: boolean }
@@ -20,18 +21,16 @@ export default class ErrorBoundary extends Component<
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div role="alert" className="h-screen w-screen flex flex-col items-center justify-center gap-3 p-6 text-center">
-        <div className="text-[15px] font-semibold">Something went wrong.</div>
-        <div className="text-[13px] opacity-70">
-          Your notes and recordings are safe. Reload to continue.
+      <div role="alert" className="h-screen w-screen grid place-items-center bg-bg p-6">
+        <div className="max-w-[380px] text-center animate-fade">
+          <h1 className="font-serif text-title text-ink">Something went wrong.</h1>
+          <p className="text-small text-muted mt-2">
+            Your notes and recordings are safe. Reload to continue.
+          </p>
+          <Btn variant="primary" className="mt-5" onClick={() => window.location.reload()}>
+            Reload
+          </Btn>
         </div>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="text-[13px] font-semibold px-3 py-[6px] rounded-[8px] border"
-        >
-          Reload
-        </button>
       </div>
     );
   }

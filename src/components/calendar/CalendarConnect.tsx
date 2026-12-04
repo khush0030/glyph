@@ -1,23 +1,17 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { commands, type AppleCalendarAccess, type CalendarSourceInfo } from "../../lib/ipc";
 import { friendlyError } from "../../lib/useCalendar";
+import { Banner, Btn, Field, Modal, Pill, Seg } from "../ui";
 
 // Guided "Connect a calendar" wizard. Three ways in, simplest first:
 //   1. Mac Calendar  — one permission click (EventKit).
 //   2. Calendar link — paste a secret iCal/ICS address (Google/Outlook/iCloud).
 //   3. Google sign-in — bring-your-own OAuth client; needed for Gmail sending.
-// Self-contained modal with plain structure so it can be restyled freely.
+// Built on the shared Modal / Btn / Field / Banner primitives.
 
 export type ConnectMode = "choose" | "apple" | "ics" | "google";
 
 type Provider = "google" | "outlook" | "icloud";
-
-const btn =
-  "text-[13px] font-semibold rounded-[10px] px-[14px] py-[9px] border transition-colors disabled:opacity-40";
-const primary = `${btn} border-indigo bg-indigo text-white hover:bg-indigo-deep`;
-const secondary = `${btn} border-line bg-surface text-ink hover:border-faint`;
-const input =
-  "w-full text-[13px] border border-line rounded-[9px] px-[11px] py-[9px] bg-surface outline-none focus:border-indigo";
 
 function open(url: string) {
   commands.calendarOpenUrl(url).catch((e) => console.error("open url failed", e));
@@ -28,7 +22,7 @@ function OpenLink({ url, children }: { url: string; children: ReactNode }) {
     <button
       type="button"
       onClick={() => open(url)}
-      className="text-indigo font-semibold underline underline-offset-2 hover:no-underline"
+      className="text-indigo-deep font-medium underline decoration-indigo/30 underline-offset-2 hover:decoration-indigo"
     >
       {children} ↗
     </button>
@@ -49,9 +43,9 @@ function Copy({ text }: { text: string }) {
           })
           .catch(() => {});
       }}
-      className="inline-flex items-center gap-1 text-[12px] font-semibold border border-line rounded-[7px] px-[7px] py-[2px] ml-1 hover:border-faint"
+      className="inline-flex items-center gap-[6px] text-micro font-medium text-muted bg-sunken border border-line-soft rounded-[6px] px-[7px] py-[1px] ml-1 hover:text-ink hover:border-line transition-colors"
     >
-      <code>{text}</code> {done ? "Copied" : "Copy"}
+      <code className="font-mono text-ink">{text}</code> {done ? "Copied" : "Copy"}
     </button>
   );
 }
@@ -62,8 +56,8 @@ function Steps({ children }: { children: ReactNode }) {
 
 function Step({ n, children }: { n: number; children: ReactNode }) {
   return (
-    <li className="flex gap-3 text-[13px] leading-[1.5]">
-      <span className="shrink-0 w-[22px] h-[22px] rounded-full bg-line-soft text-[12px] font-bold grid place-items-center">
+    <li className="flex gap-3 text-[13px] leading-[1.55] text-prose">
+      <span className="shrink-0 w-[22px] h-[22px] rounded-full bg-sunken border border-line-soft text-micro font-medium text-muted grid place-items-center mt-[1px]">
         {n}
       </span>
       <div className="min-w-0">{children}</div>
@@ -72,13 +66,11 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
 }
 
 function Note({ tone = "info", children }: { tone?: "info" | "warn" | "error"; children: ReactNode }) {
-  const cls =
-    tone === "warn"
-      ? "text-amber bg-amber-soft"
-      : tone === "error"
-        ? "text-rec bg-rec-soft"
-        : "text-muted bg-line-soft";
-  return <div className={`px-3 py-[9px] rounded-[9px] text-[12.5px] leading-[1.45] my-2 ${cls}`}>{children}</div>;
+  return (
+    <Banner tone={tone} className="my-2 leading-[1.5]">
+      {children}
+    </Banner>
+  );
 }
 
 function Choice({
@@ -96,15 +88,17 @@ function Choice({
     <button
       type="button"
       onClick={onClick}
-      className="text-left border border-line rounded-[12px] px-4 py-[13px] hover:border-indigo bg-surface"
+      className="text-left bg-surface border border-line rounded-r shadow-card px-4 py-[13px] hover:border-indigo/50 transition-colors"
     >
-      <div className="flex items-center gap-2 text-[14px] font-semibold">
+      <div className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
         {title}
         {badge && (
-          <span className="text-[11px] font-bold text-green bg-green-soft rounded-[20px] px-2 py-[1px]">{badge}</span>
+          <Pill tone="accent" dot={false}>
+            {badge}
+          </Pill>
         )}
       </div>
-      <div className="text-[12.5px] text-muted mt-[3px] leading-[1.45]">{desc}</div>
+      <div className="text-small text-muted mt-[3px]">{desc}</div>
     </button>
   );
 }
@@ -141,7 +135,7 @@ function AppleFlow({ onDone }: { onDone: (msg: string) => void }) {
   const blocked = access === "denied" || access === "restricted";
   return (
     <div>
-      <p className="text-[13px] text-muted leading-[1.5]">
+      <p className="text-[13px] text-muted leading-[1.55]">
         Glyph reads the meetings already in the Calendar app on this Mac, including Google, Outlook/Exchange
         and iCloud calendars you've added there. Nothing to copy or paste, nothing expires.
       </p>
@@ -159,17 +153,17 @@ function AppleFlow({ onDone }: { onDone: (msg: string) => void }) {
           macOS is blocking calendar access for Glyph. Open <b>System Settings → Privacy &amp; Security →
           Calendars</b>, switch Glyph on and choose <b>Full Access</b>, then come back here.
           <div className="mt-2">
-            <button type="button" className={secondary} onClick={() => commands.calendarOpenPrivacy()}>
+            <Btn sm onClick={() => void commands.calendarOpenPrivacy()}>
               Open System Settings
-            </button>
+            </Btn>
           </div>
         </Note>
       )}
       {error && <Note tone="error">{error}</Note>}
       <div className="flex gap-2 mt-3">
-        <button type="button" className={primary} disabled={busy} onClick={allow}>
+        <Btn variant="primary" disabled={busy} onClick={allow}>
           {busy ? "Waiting for macOS…" : access === "granted" ? "Connect Mac Calendar" : blocked ? "Check again" : "Allow access"}
-        </button>
+        </Btn>
       </div>
     </div>
   );
@@ -273,51 +267,45 @@ function IcsFlow({ replaceId, onDone }: { replaceId?: string; onDone: (msg: stri
 
   return (
     <div>
-      <p className="text-[13px] text-muted leading-[1.5]">
+      <p className="text-[13px] text-muted leading-[1.55]">
         Paste your calendar's private address. Glyph only reads it, and it keeps working without signing in again.
       </p>
-      <div className="flex gap-[6px] mt-3" role="tablist">
-        {PROVIDERS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="tab"
-            aria-selected={provider === p.id}
-            onClick={() => setProvider(p.id)}
-            className={`text-[12.5px] font-semibold rounded-[8px] px-[10px] py-[6px] border ${
-              provider === p.id ? "border-indigo text-indigo" : "border-line text-muted"
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
+      <div className="mt-3">
+        <Seg
+          title="Calendar provider"
+          options={PROVIDERS.map((p) => p.label)}
+          value={PROVIDERS.findIndex((p) => p.id === provider)}
+          onChange={(i) => setProvider(PROVIDERS[i].id)}
+        />
       </div>
       <ProviderSteps p={provider} />
-      <label className="block text-[12.5px] font-semibold mt-3 mb-1">Calendar address</label>
-      <input
-        className={input}
-        placeholder="https://… or webcal://…"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        autoFocus
-        spellCheck={false}
-      />
-      {!replaceId && (
-        <>
-          <label className="block text-[12.5px] font-semibold mt-3 mb-1">Name (optional)</label>
+      <div className="mt-4">
+        <Field label="Calendar address">
           <input
-            className={input}
-            placeholder="e.g. Work"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
+            className="field"
+            placeholder="https://… or webcal://…"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            autoFocus
+            spellCheck={false}
           />
-        </>
-      )}
+        </Field>
+        {!replaceId && (
+          <Field label="Name (optional)">
+            <input
+              className="field"
+              placeholder="e.g. Work"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+          </Field>
+        )}
+      </div>
       {error && <Note tone="error">{error}</Note>}
       <div className="flex gap-2 mt-3">
-        <button type="button" className={primary} disabled={busy || !url.trim()} onClick={connect}>
+        <Btn variant="primary" disabled={busy || !url.trim()} onClick={connect}>
           {busy ? "Checking the address…" : replaceId ? "Save new address" : "Connect"}
-        </button>
+        </Btn>
       </div>
     </div>
   );
@@ -367,7 +355,7 @@ function GoogleFlow({ onDone }: { onDone: (msg: string) => void }) {
   const showForm = !hasClient || editing;
   return (
     <div>
-      <p className="text-[13px] text-muted leading-[1.5]">
+      <p className="text-[13px] text-muted leading-[1.55]">
         Google needs you to create your own free sign-in app once (about 10 minutes). Do this only if you want to
         email notes from Gmail; for just seeing meetings, <b>Mac Calendar</b> or a <b>Calendar link</b> is quicker.
       </p>
@@ -404,14 +392,14 @@ function GoogleFlow({ onDone }: { onDone: (msg: string) => void }) {
           <Step n={6}>
             Copy the <b>Client ID</b> and <b>Client secret</b> from the dialog and paste them here:
             <input
-              className={`${input} mt-2`}
+              className="field mt-2"
               placeholder="Client ID (…apps.googleusercontent.com)"
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}
               spellCheck={false}
             />
             <input
-              className={`${input} mt-2`}
+              className="field mt-2"
               placeholder="Client secret (GOCSPX-…)"
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
@@ -428,7 +416,7 @@ function GoogleFlow({ onDone }: { onDone: (msg: string) => void }) {
       {!showForm && (
         <Note>
           Your Google sign-in app is saved.{" "}
-          <button type="button" className="underline" onClick={() => setEditing(true)}>
+          <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setEditing(true)}>
             Replace client ID / secret
           </button>
           . When Google warns the app isn't verified, click <b>Advanced</b> → <b>Go to Glyph</b>.
@@ -436,13 +424,13 @@ function GoogleFlow({ onDone }: { onDone: (msg: string) => void }) {
       )}
       {error && <Note tone="error">{error}</Note>}
       <div className="flex gap-2 mt-3">
-        <button type="button" className={primary} disabled={busy} onClick={signIn}>
+        <Btn variant="primary" disabled={busy} onClick={signIn}>
           {busy ? "Waiting for Google in your browser…" : "Sign in with Google"}
-        </button>
+        </Btn>
         {busy && (
-          <button type="button" className={secondary} onClick={() => commands.calendarCancelConnect()}>
+          <Btn onClick={() => void commands.calendarCancelConnect()}>
             Cancel
-          </button>
+          </Btn>
         )}
       </div>
     </div>
@@ -479,52 +467,35 @@ export default function CalendarConnect({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/30 grid place-items-center px-4 py-8 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-label={TITLES[mode]}
-    >
-      <div className="w-full max-w-[580px] bg-surface rounded-[16px] border border-line p-6 shadow-lg">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            {mode !== "choose" && !done && !replaceIcsId && (
-              <button type="button" onClick={() => setMode("choose")} className="text-[13px] text-muted hover:text-ink">
-                ← Back
-              </button>
-            )}
-            <h2 className="text-[17px] font-bold">{done ? "You're connected" : TITLES[mode]}</h2>
-          </div>
-          <button type="button" onClick={onClose} className="text-[20px] leading-none text-faint hover:text-muted" aria-label="Close">
-            ×
-          </button>
-        </div>
-
+    <Modal title={done ? "You're connected" : TITLES[mode]} onClose={onClose} width={580} closeOnBackdrop={false}>
+        {mode !== "choose" && !done && !replaceIcsId && (
+          <Btn sm variant="ghost" className="-ml-[10px] -mt-1 mb-2" onClick={() => setMode("choose")}>
+            ← Back
+          </Btn>
+        )}
         {done ? (
           <div>
-            <p className="text-[13.5px] leading-[1.5]">{done}</p>
-            <p className="text-[12.5px] text-muted mt-2 leading-[1.5]">
+            <p className="text-[13.5px] text-prose leading-[1.55]">{done}</p>
+            <p className="text-small text-muted mt-2">
               Meetings with a Zoom, Meet, Teams or Webex link will get a record prompt when they start.
             </p>
             <div className="flex gap-2 mt-4">
-              <button type="button" className={primary} onClick={onClose}>
+              <Btn variant="primary" onClick={onClose}>
                 Done
-              </button>
-              <button
-                type="button"
-                className={secondary}
+              </Btn>
+              <Btn
                 onClick={() => {
                   setDone(null);
                   setMode("choose");
                 }}
               >
                 Add another calendar
-              </button>
+              </Btn>
             </div>
           </div>
         ) : mode === "choose" ? (
           <div className="flex flex-col gap-[10px]">
-            <p className="text-[13px] text-muted leading-[1.5] mb-1">
+            <p className="text-[13px] text-muted leading-[1.55] mb-1">
               Glyph only reads your calendar to list meetings and offer to record calls. Pick one way; you can add
               more later.
             </p>
@@ -552,7 +523,6 @@ export default function CalendarConnect({
         ) : (
           <GoogleFlow onDone={finish} />
         )}
-      </div>
-    </div>
+    </Modal>
   );
 }

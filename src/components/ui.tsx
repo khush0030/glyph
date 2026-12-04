@@ -77,12 +77,15 @@ export function Modal({
   children,
   footer,
   width = 560,
+  closeOnBackdrop = true,
 }: {
   title: ReactNode;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   width?: number;
+  /** False for forms whose half-typed input a stray click would lose. */
+  closeOnBackdrop?: boolean;
 }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -91,7 +94,7 @@ export function Modal({
   }, [onClose]);
   return (
     <div
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onMouseDown={(e) => closeOnBackdrop && e.target === e.currentTarget && onClose()}
       className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-[rgb(30_24_16/0.28)] dark:bg-[rgb(0_0_0/0.5)] backdrop-blur-[3px] animate-fade"
     >
       <div

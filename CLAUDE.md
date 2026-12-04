@@ -34,6 +34,7 @@ The React UI depends ONLY on these, never on a concrete implementation. Cloud vs
 ## Conventions
 - Rust: `thiserror`, `tracing` (local file only), no `unwrap()` in non-test code.
 - Frontend: TypeScript strict, Tailwind, functional components. Brand = `design/glyph-logo.svg` (rendered quietly via `BrandMark`); menu-bar template icons in `design/tray/`. Pages = Home, Calendar, Notes, Meeting, Settings, plus first-run Onboarding. UI work in a plain browser: `pnpm dev` installs a sample-data IPC mock (`src/dev/mockIpc.ts`, dev-only); screenshots live in `docs/screenshots/`.
+- App lifecycle: Glyph lives in the menu bar (`tray.rs`). Closing the main window hides it (minimizes while recording, which keeps going); quit only from the menu-bar item or ⌘Q. The tray's Processing Local/Cloud goes through `get_engine` / `set_engine` and follows `engine://changed`.
 - IPC: everything through the typed command/event contract in `SPEC.md §10`.
 - OAuth: loopback + PKCE via the system browser; tokens to Keychain. No client secrets in the bundle.
 - Commit one ROADMAP slice per commit with its acceptance criterion.

@@ -1,25 +1,19 @@
 import type { CalendarSourceState } from "../../lib/ipc";
 import type { CalendarHealth } from "../../lib/useCalendar";
+import { Pill } from "../ui";
 
-// Small status chips for calendar sources. Plain structure on purpose: the
-// visual style is expected to be restyled with the rest of the UI.
+// Small status chips for calendar sources, built on the shared Pill.
+// "bad" (nothing syncing) uses the rec tone; "idle" is the neutral off tone.
 
 const TONE = {
-  ok: "text-green bg-green-soft",
-  warn: "text-amber bg-amber-soft",
-  bad: "text-rec bg-rec-soft",
-  idle: "text-muted bg-line-soft",
+  ok: "ok",
+  warn: "warn",
+  bad: "rec",
+  idle: "off",
 } as const;
 
 function Chip({ tone, children }: { tone: keyof typeof TONE; children: React.ReactNode }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-[6px] text-[12px] font-semibold px-[10px] py-[4px] rounded-[20px] ${TONE[tone]}`}
-    >
-      <span className="w-[6px] h-[6px] rounded-full bg-current" />
-      {children}
-    </span>
-  );
+  return <Pill tone={TONE[tone]}>{children}</Pill>;
 }
 
 /** Status of one source. */

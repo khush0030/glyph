@@ -1,6 +1,7 @@
 import type { CalendarSourceInfo } from "../../lib/ipc";
 import { commands } from "../../lib/ipc";
 import { SourceStatusChip } from "./CalendarStatusChip";
+import { Btn } from "../ui";
 
 // List of connected calendars with per-source status and the one action that
 // fixes each problem. Owns no data: the parent passes `useCalendar()` state.
@@ -18,9 +19,6 @@ function ago(ms: number | null): string {
   if (m < 60) return `synced ${m} min ago`;
   return `synced ${Math.round(m / 60)} h ago`;
 }
-
-const linkBtn =
-  "text-[12.5px] font-semibold border border-line rounded-[9px] px-[11px] py-[6px] hover:border-faint disabled:opacity-40";
 
 export default function CalendarSources({
   sources,
@@ -41,9 +39,9 @@ export default function CalendarSources({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col divide-y divide-line-soft">
       {sources.length === 0 && (
-        <div className="px-5 py-4 text-[13px] text-muted">
+        <div className="px-5 py-4 text-small text-muted">
           No calendar connected yet. Connect one so Glyph can show your meetings and offer to record them.
         </div>
       )}
@@ -52,14 +50,14 @@ export default function CalendarSources({
         return (
           <div
             key={s.id}
-            className="flex items-start justify-between gap-4 px-5 py-[14px] border-b border-line-soft"
+            className="flex items-start justify-between gap-4 px-5 py-[14px]"
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[14px] font-semibold truncate">{s.label}</span>
+                <span className="text-[13.5px] font-medium text-ink truncate">{s.label}</span>
                 <SourceStatusChip state={s.state} />
               </div>
-              <div className="text-[12px] text-faint mt-[2px]">
+              <div className="text-micro text-faint mt-[3px]">
                 {KIND_LABEL[s.kind]}
                 {s.state === "ok" && s.lastSyncMs ? ` · ${ago(s.lastSyncMs)}` : ""}
                 {s.state === "ok" && s.eventCount != null
@@ -67,48 +65,43 @@ export default function CalendarSources({
                   : ""}
               </div>
               {broken && s.message && (
-                <div className="text-[12.5px] text-muted mt-[6px] max-w-[460px] leading-[1.45]">
+                <div className="text-small text-muted mt-[6px] max-w-[460px]">
                   {s.message}
                 </div>
               )}
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {broken && s.kind === "google" && (
-                <button type="button" className={linkBtn} disabled={busy} onClick={onReconnectGoogle}>
+                <Btn sm disabled={busy} onClick={onReconnectGoogle}>
                   {busy ? "Waiting for Google…" : "Reconnect"}
-                </button>
+                </Btn>
               )}
               {broken && s.kind === "ics" && s.state === "needs_reconnect" && (
-                <button type="button" className={linkBtn} onClick={() => onReplaceLink(s.id)}>
+                <Btn sm onClick={() => onReplaceLink(s.id)}>
                   Paste new link
-                </button>
+                </Btn>
               )}
               {broken && s.kind === "apple" && (
-                <button type="button" className={linkBtn} onClick={() => commands.calendarOpenPrivacy()}>
+                <Btn sm onClick={() => void commands.calendarOpenPrivacy()}>
                   Open System Settings
-                </button>
+                </Btn>
               )}
               {s.state === "error" && (
-                <button type="button" className={linkBtn} disabled={busy} onClick={onRetry}>
+                <Btn sm disabled={busy} onClick={onRetry}>
                   Try again
-                </button>
+                </Btn>
               )}
-              <button
-                type="button"
-                onClick={() => onRemove(s.id)}
-                className="text-[12px] text-faint hover:text-muted px-1"
-                aria-label={`Remove ${s.label}`}
-              >
+              <Btn sm variant="ghost" onClick={() => onRemove(s.id)} aria-label={`Remove ${s.label}`}>
                 Remove
-              </button>
+              </Btn>
             </div>
           </div>
         );
       })}
       <div className="px-5 py-[14px]">
-        <button type="button" className={linkBtn} onClick={onAdd}>
+        <Btn sm onClick={onAdd}>
           {sources.length ? "Add another calendar" : "Connect a calendar"}
-        </button>
+        </Btn>
       </div>
     </div>
   );
