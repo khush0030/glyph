@@ -1,6 +1,7 @@
 import { Seg, Btn } from "./ui";
 import { PlatformTile, AvatarStack, StatusPill, PingDot } from "./pop";
 import { fmtClock } from "../lib/useCalendar";
+import { dayLabel } from "../lib/datetime";
 import type { CalendarEvent } from "../lib/ipc";
 
 function soon(ts: number, end: number): { text: string; live: boolean } | null {
@@ -15,12 +16,15 @@ function soon(ts: number, end: number): { text: string; live: boolean } | null {
 export default function CalendarEventRow({
   ev,
   showRecord = false,
+  showDay = false,
   onRecord,
   autoRecord,
   onAutoRecordChange,
 }: {
   ev: CalendarEvent;
   showRecord?: boolean;
+  /** Show the day under the time (Home lists several days in one list). */
+  showDay?: boolean;
   onRecord?: () => void;
   autoRecord?: "ask" | "auto";
   onAutoRecordChange?: (v: "ask" | "auto") => void;
@@ -37,7 +41,12 @@ export default function CalendarEventRow({
           <span className="text-faint text-[13px]">—</span>
         </PlatformTile>
       )}
-      <div className="w-[62px] shrink-0 tabular-nums">
+      <div className={`${showDay ? "w-[84px]" : "w-[62px]"} shrink-0 tabular-nums`}>
+        {showDay && (
+          <div className="text-[12px] font-medium text-muted leading-tight mb-[2px] whitespace-nowrap">
+            {dayLabel(ev.startTs)}
+          </div>
+        )}
         <span className="text-[15px] font-medium text-ink">{t}</span>
         <span className="text-[12px] text-faint ml-[3px]">{ampm}</span>
       </div>

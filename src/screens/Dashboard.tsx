@@ -18,7 +18,7 @@ import {
   NotesIcon,
   ChevronRightIcon,
 } from "../components/Icons";
-import { greeting, longDate } from "../lib/datetime";
+import { greeting, longDate, dayLabel } from "../lib/datetime";
 import { useCalendar, fmtClock } from "../lib/useCalendar";
 import { useNotesList } from "../lib/useNotesList";
 import type { CalendarEvent } from "../lib/ipc";
@@ -55,6 +55,8 @@ function NextMeeting({
                 {relStart(ev.startTs)}
               </StatusPill>
               <span className="text-[13px] text-faint tabular-nums">
+                <span className="text-ink font-medium">{dayLabel(ev.startTs)}</span>
+                {" · "}
                 {t} {ampm}
                 {ev.platform ? ` · ${ev.platform}` : ""}
               </span>
@@ -151,7 +153,7 @@ export default function Dashboard({
             {later.length > 0 && (
               <Card>
                 {later.map((ev) => (
-                  <CalendarEventRow key={ev.id} ev={ev} />
+                  <CalendarEventRow key={ev.id} ev={ev} showDay />
                 ))}
               </Card>
             )}
