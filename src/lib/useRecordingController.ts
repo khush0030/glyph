@@ -9,6 +9,8 @@ import { commands, on, EVENTS, type AnalysisModelId, type NotesDepth } from "./i
 export interface RecordingController {
   recording: boolean;
   elapsed: number;
+  /** Live input level 0..1 (RMS) for the level meter; optional for mocks. */
+  level?: number;
   error: string | null;
   transcribing: boolean;
   statusMsg: string;
@@ -88,6 +90,7 @@ export function useRecordingController(): RecordingController {
   return {
     recording: rec.recording,
     elapsed: rec.elapsed,
+    level: rec.level,
     error: rec.error,
     transcribing,
     statusMsg,

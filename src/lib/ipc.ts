@@ -43,6 +43,9 @@ export const commands = {
   setRecordingResult: (id: string, audioPath: string | null, durationSec: number) =>
     invoke<void>("set_recording_result", { id, audioPath, durationSec }),
   deleteNote: (id: string) => invoke<void>("delete_note", { id }),
+  // Soft delete (fix/data-loss): recently deleted notes can be restored.
+  listDeletedNotes: () => invoke<NoteSummary[]>("list_deleted_notes"),
+  restoreNote: (id: string) => invoke<void>("restore_note", { id }),
   deleteAudio: (id: string) => invoke<void>("delete_audio", { id }),
   revealNoteFiles: (id: string) => invoke<string>("reveal_note_files", { id }),
   getSettings: () => invoke<Record<string, string>>("get_settings"),
@@ -105,7 +108,26 @@ export const commands = {
   promptRecord: (payload: PromptPayload) => invoke<void>("prompt_record", { payload }),
   // Join detection on/off (persist the setting separately via setSettings).
   detectSetEnabled: (enabled: boolean) => invoke<void>("detect_set_enabled", { enabled }),
+
+  // Menu-bar item: push what it should show (recording, elapsed, next meeting, engine).
+  trayUpdate: (status: TrayStatus) => invoke<void>("tray_update", { status }),
 };
+
+export interface TrayStatus {
+  recording: boolean;
+  transcribing: boolean;
+  elapsedSec: number;
+  nextTitle: string | null;
+  nextTime: string | null;
+  /** "private" (Local) or "cloud". */
+  engine: string;
+}
+
+/** Menu-bar click forwarded to the main window. */
+export interface TrayAction {
+  action: "toggle-record" | "open" | "settings" | "engine";
+  value: string | null;
+}
 
 export interface CalendarEvent {
   id: string;
@@ -224,6 +246,7 @@ export const EVENTS = {
   meetingDetected: "meeting://detected",
   meetingEnded: "meeting://ended",
   promptRecord: "prompt://record",
+  trayAction: "tray://action",
 } as const;
 
 export function on<T>(

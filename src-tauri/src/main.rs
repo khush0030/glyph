@@ -15,6 +15,7 @@ mod notes;
 mod prompt;
 mod stt;
 mod store;
+mod tray;
 mod whisper;
 
 use std::sync::Mutex;
@@ -37,6 +38,7 @@ fn main() {
         .manage(audio::AudioState::default())
         .manage(prompt::PromptState::default())
         .manage(detect::DetectState::default())
+        .manage(tray::TrayState::default())
         .setup(|app| {
             // Per-app data dir, e.g. ~/Library/Application Support/ai.oltaflock.glyph
             let dir = app.path().app_data_dir()?;
@@ -46,6 +48,10 @@ fn main() {
             tracing::info!("glyph db ready at {}", db_path.display());
             app.manage(Db(Mutex::new(conn)));
             detect::start_if_enabled(app.handle());
+            // Menu-bar item. A failure here must not stop the app launching.
+            if let Err(e) = tray::init(app.handle()) {
+                tracing::error!("tray init failed: {e}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -75,6 +81,7 @@ fn main() {
             prompt::prompt_timeout,
             prompt::prompt_record,
             detect::detect_set_enabled,
+            tray::tray_update,
             gmail::gmail_send,
             store::notes_cmds::create_note,
             store::notes_cmds::list_notes,
@@ -94,16 +101,21 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Glyph")
         .run(|app, event| match event {
-            // The always-present `prompt` window keeps the runtime's window map
-            // non-empty, so Tauri never fires ExitRequested when `main` closes.
-            // Without this, the red button would leave Glyph running headless
-            // (there is no tray icon) with the detect sidecar still polling.
-            // `app.exit(0)` still produces RunEvent::Exit, so cleanup runs.
+            // Closing the main window (red button / ⌘W) hides it: Glyph keeps
+            // running in the menu bar so calendar prompts, join detection and
+            // an in-progress recording survive. Quit from the tray or ⌘Q.
             tauri::RunEvent::WindowEvent {
                 label,
-                event: tauri::WindowEvent::CloseRequested { .. },
+                event: tauri::WindowEvent::CloseRequested { api, .. },
                 ..
-            } if label == "main" => app.exit(0),
+            } if label == "main" => {
+                api.prevent_close();
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
+            // Dock icon clicked while the window is hidden.
+            tauri::RunEvent::Reopen { .. } => tray::show_main(app),
             tauri::RunEvent::Exit => detect::shutdown(app),
             _ => {}
         });

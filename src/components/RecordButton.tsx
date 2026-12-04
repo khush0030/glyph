@@ -1,12 +1,15 @@
-// The red Stop pill shown while recording (mockup .recbtn). In M0 it just
-// toggles local state; real start/stop wiring lands in M1/M4.
+import { StopIcon } from "./Icons";
+
+// Stop control shown while recording.
 export default function RecordButton({ onStop }: { onStop: () => void }) {
   return (
     <button
+      type="button"
       onClick={onStop}
-      className="flex items-center gap-[9px] border-none cursor-pointer bg-rec text-white font-sans text-[13.5px] font-semibold px-[17px] py-[10px] rounded-[12px] transition-[0.18s]"
+      title="Stop recording (⇧⌘R)"
+      className="inline-flex items-center gap-[6px] h-[32px] px-[14px] rounded-full bg-rec text-white text-[13px] font-medium hover:bg-rec/90 transition-colors"
     >
-      <span className="w-[9px] h-[9px] rounded-full bg-white animate-pulse-dot" />
+      <StopIcon className="w-[13px] h-[13px]" />
       Stop
     </button>
   );

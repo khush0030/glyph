@@ -1,7 +1,7 @@
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import CalendarEventRow from "../components/CalendarEventRow";
-import { Card, SectionHead, Btn, ConnPill } from "../components/ui";
+import { Card, SectionHead, Btn, ConnPill, Banner } from "../components/ui";
 import { CalendarIcon } from "../components/Icons";
 import { useCalendar, groupByDay } from "../lib/useCalendar";
 import { useAutoRecord } from "../lib/useAutoRecord";
@@ -22,20 +22,20 @@ export default function Calendar({
     <div className="animate-fade">
       <PageHeader
         title="Calendar"
-        sub="Upcoming meetings · auto-detected video links"
+        sub="Next two weeks"
         right={
           cal.connected ? (
             <div className="flex items-center gap-2">
               <ConnPill>
                 {cal.accounts.length} Google account{cal.accounts.length === 1 ? "" : "s"}
               </ConnPill>
-              <Btn sm onClick={() => cal.connect()}>
+              <Btn sm variant="ghost" onClick={() => cal.connect()}>
                 {cal.loading ? "Waiting…" : "Add account"}
               </Btn>
               <button
                 type="button"
                 onClick={() => onNavigate("settings")}
-                className="text-[12px] text-faint hover:text-muted"
+                className="text-[12px] text-muted hover:text-ink px-1"
               >
                 Manage
               </button>
@@ -45,16 +45,16 @@ export default function Calendar({
       />
 
       {cal.error && (
-        <div className="mb-4 px-4 py-3 rounded-r text-[12.5px] text-rec bg-rec-soft">
+        <Banner tone="error" className="mb-5">
           {cal.error}
-        </div>
+        </Banner>
       )}
 
       {!cal.connected ? (
         <EmptyState
           icon={<CalendarIcon className="w-7 h-7" />}
-          title="Google Calendar not connected"
-          body="Connect your calendar to list upcoming meetings grouped by day, detect Meet/Zoom/Teams links, and auto- or ask-to-record at start time."
+          title="Connect your calendar"
+          body="Glyph reads your upcoming meetings, spots Meet, Zoom and Teams links, and can ask to record when each one starts. It never changes your calendar."
           action={
             <div className="flex flex-col items-center gap-2">
               <Btn variant="primary" onClick={cal.connect}>
@@ -80,7 +80,7 @@ export default function Calendar({
         groups.map((day) => (
           <div key={day.label}>
             <SectionHead title={day.label} />
-            <Card className="mb-2">
+            <Card>
               {day.items.map((ev) => (
                 <CalendarEventRow
                   key={ev.id}

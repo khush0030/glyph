@@ -1,10 +1,14 @@
 import { noteTime } from "../lib/useNotesList";
 import type { NoteSummary } from "../lib/ipc";
+import { ChevronRightIcon } from "./Icons";
 
-const dotFor = (source: string): string =>
-  source === "recorded" ? "#5A4BD4" : source === "calendar" ? "#2F9E6B" : "#A4A1B2";
+const SOURCE: Record<string, { label: string; dot: string }> = {
+  recorded: { label: "Recorded", dot: "bg-rec/70" },
+  calendar: { label: "Calendar", dot: "bg-green/80" },
+  manual: { label: "Note", dot: "bg-faint" },
+};
 
-// One saved-note row in the Dashboard "Recent" and Notes library.
+// One saved-note row in the Home "Recent" list and the Notes library.
 export default function NoteRow({
   note,
   onOpen,
@@ -13,19 +17,24 @@ export default function NoteRow({
   onOpen: (id: string) => void;
 }) {
   const count = note.actionItemCount;
+  const src = SOURCE[note.source] ?? SOURCE.manual;
   return (
-    <div
+    <button
+      type="button"
       onClick={() => onOpen(note.id)}
-      className="flex items-center gap-[14px] px-[18px] py-[14px] border-b border-line-soft last:border-b-0 cursor-pointer transition-[0.12s] hover:bg-line-soft"
+      className="group w-full flex items-center gap-4 px-5 h-[52px] text-left transition-colors hover:bg-ink/[0.025] focus-visible:bg-ink/[0.03]"
     >
-      <div className="w-2 h-2 rounded-full shrink-0" style={{ background: dotFor(note.source) }} />
-      <div className="flex-1 text-[14px] font-semibold truncate">
+      <span className={`w-[6px] h-[6px] rounded-full shrink-0 ${src.dot}`} title={src.label} />
+      <span className="flex-1 min-w-0 text-[14px] font-medium text-ink truncate">
         {note.title || "Untitled"}
-      </div>
-      <div className="text-[12px] text-faint shrink-0">
-        {noteTime(note.updatedAt)}
-        {count > 0 && ` · ${count} action item${count === 1 ? "" : "s"}`}
-      </div>
-    </div>
+      </span>
+      {count > 0 && (
+        <span className="text-micro text-muted bg-sunken rounded-full px-2 py-[2px] shrink-0">
+          {count} to-do{count === 1 ? "" : "s"}
+        </span>
+      )}
+      <span className="text-[12px] text-faint shrink-0 tabular-nums w-[92px] text-right">{noteTime(note.updatedAt)}</span>
+      <ChevronRightIcon className="w-[14px] h-[14px] text-faint opacity-0 group-hover:opacity-100 transition-opacity -mr-1" />
+    </button>
   );
 }
