@@ -118,13 +118,15 @@ decisions: only things that were actually settled or agreed (\"final hai\", \"le
 action_items: every commitment or request (\"I'll send it\", \"can you check\", \"bhej dena\", \"kar dunga\").
   text: starts with a verb and is specific enough to act on (a verb plus the concrete object from this meeting, never just \"Follow up\").
   assignee: the person's name exactly as it appears in the transcript or scratch notes. If only a speaker label is known, use it (\"Speaker 2\"). If the owner is unclear, omit the field. Never use a team, role or placeholder (no \"team\", \"everyone\", \"client\", \"unknown\").
-  due_hint: the deadline as stated (\"Friday\", \"kal\", \"by 15 Dec\", \"before go-live\"). Omit the field if none was stated.
+  due_hint: the deadline exactly as the transcript states it. Omit the field if none was stated; never invent a date.
 
 open_questions: only questions raised in the meeting that were left unanswered. Never invent questions. Use [] if none.
 
 SCRATCH NOTES are the user's own notes typed during the meeting. They mark what the user cares about most. Every scratch line must appear somewhere in your output, expanded with what the transcript says about it (a terse scratch line becomes \"<topic>: <the scratch fact plus the detail the transcript adds>\"). Scratch lines that are to-dos become action items. If the transcript says nothing about a scratch line, include it as written.
 
-FAITHFULNESS: use only what is in the transcript and scratch notes. The transcript has recognition errors; if a passage is garbled, leave it out rather than guess. Skip greetings, mic checks and small talk. Each fact appears in exactly one section.";
+FAITHFULNESS: use only what is in the transcript and scratch notes. The transcript has recognition errors; if a passage is garbled, leave it out rather than guess. Skip greetings, mic checks and small talk. Each fact appears in exactly one section.
+
+POLARITY: keep every \"not\". If a scratch note or the transcript says to remove, drop or not do something, the notes must say the same, never the opposite. Every refusal (\"I won't stay\", \"he can't come\", \"we will not pay\") is a key point naming who will NOT do what. Only write a negative when the transcript or scratch actually states it; never list features or things that simply were not mentioned as \"will not have\".";
 
 pub fn notes_prompt(lang: NotesLanguage, detailed: bool) -> String {
     let (summary_len, kp_len) = if detailed {

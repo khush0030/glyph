@@ -10,6 +10,7 @@
 use serde_json::Value;
 
 use super::llm::{ChatBackend, ChatRequest};
+use super::polarity;
 use super::prompt::{self, NotesLanguage};
 use super::{clean_field, parse_notes, ActionItem, GeneratedNote, NotesError};
 use crate::transcript::{self, script_counts};
@@ -42,13 +43,18 @@ pub async fn generate<B: ChatBackend>(
         proofread_all(backend, &cleaned).await
     };
     let lang = prompt::detect_language(&cleaned);
+    let body_for_repair = proofread.clone();
     let (body, digest) = if proofread.chars().count() > DIGEST_ABOVE {
         (condense(backend, &proofread).await?, true)
     } else {
         (proofread, false)
     };
     let mut note = summarize(backend, &body, scratch, lang, opts.detailed, digest).await?;
-    repair(&mut note, &cleaned, scratch);
+    repair(&mut note, &format!("{cleaned}\n{body_for_repair}"), scratch);
+    let dropped = polarity::drop_contradictions(&mut note, &body_for_repair, scratch);
+    if dropped > 0 {
+        tracing::warn!("dropped {dropped} note lines contradicting a refusal or scratch note");
+    }
     note.model = backend.model().to_string();
     Ok(note)
 }
@@ -190,7 +196,8 @@ async fn summarize<B: ChatBackend>(
     let negated = prompt::negated_lines(body);
     let base_user = prompt::notes_user_message(body, scratch, digest, &negated);
     let mut user = base_user.clone();
-    let mut best: Option<GeneratedNote> = None;
+    // Best attempt so far: fewest problems, and never an empty note.
+    let mut best: Option<(usize, GeneratedNote)> = None;
     for attempt in 0..2 {
         let req = ChatRequest {
             system: &system,
@@ -204,6 +211,9 @@ async fn summarize<B: ChatBackend>(
             Ok(v) => {
                 let note = parse_notes(&v);
                 let mut problems = validate(&note, scratch);
+                problems.extend(polarity::scratch_conflicts(&note, scratch));
+                problems.extend(polarity::missing_refusals(&note, body));
+                problems.extend(polarity::self_conflicts(&note));
                 // Check the notes kept negations and who-does-what. Only on
                 // the first attempt (one retry in total).
                 if problems.is_empty() && attempt == 0 {
@@ -214,7 +224,10 @@ async fn summarize<B: ChatBackend>(
                 }
                 tracing::warn!("notes attempt {attempt} problems: {problems:?}");
                 user = retry_message(&base_user, &problems);
-                best = Some(note);
+                let score = problems.len() + if note.summary.trim().is_empty() { 100 } else { 0 };
+                if best.as_ref().map_or(true, |(s, _)| score < *s) {
+                    best = Some((score, note));
+                }
             }
             Err(e) => {
                 tracing::warn!("notes attempt {attempt} unparseable: {e}");
@@ -222,7 +235,7 @@ async fn summarize<B: ChatBackend>(
             }
         }
     }
-    best.ok_or_else(|| NotesError::Invalid("model did not return valid notes JSON".into()))
+    best.map(|(_, n)| n).ok_or_else(|| NotesError::Invalid("model did not return valid notes JSON".into()))
 }
 
 fn retry_message(base: &str, problems: &[String]) -> String {
@@ -402,7 +415,7 @@ pub fn repair(note: &mut GeneratedNote, transcript: &str, scratch: &str) {
             let d = d.to_lowercase();
             !matches!(d.as_str(), "immediately" | "asap" | "now" | "soon" | "right away")
                 || source.contains(d.as_str())
-        });
+        }).filter(|d| due_is_grounded(d, &source));
     }
     note.action_items.retain(|a| !a.text.is_empty());
     dedupe_actions(&mut note.action_items);
@@ -428,6 +441,24 @@ pub fn repair(note: &mut GeneratedNote, transcript: &str, scratch: &str) {
     note.key_points
         .retain(|k| !taken.iter().any(|t| near_same(&norm(k), t)));
     note.summary = note.summary.trim().to_string();
+}
+
+const DATE_WORDS: &[&str] = &[
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "jan", "feb",
+    "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+];
+
+/// A due hint's numbers and day/month names must appear in the source, so a
+/// model cannot invent "by 15 Dec". Relative hints ("tomorrow") pass.
+fn due_is_grounded(due: &str, source: &str) -> bool {
+    due.split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(str::to_lowercase)
+        .filter(|t| t.chars().all(|c| c.is_ascii_digit()) || DATE_WORDS.iter().any(|d| t.starts_with(d)))
+        .all(|t| {
+            let key = if t.chars().all(|c| c.is_ascii_digit()) { t } else { t.chars().take(3).collect() };
+            source.contains(key.as_str())
+        })
 }
 
 fn dedupe_actions(items: &mut Vec<ActionItem>) {
@@ -514,6 +545,10 @@ mod tests {
         assert_eq!(n.action_items[0].due_hint, None);
         assert_eq!(n.action_items[1].assignee, None);
         assert_eq!(n.action_items[2].assignee, None, "Priya never mentioned");
+        assert_eq!(n.action_items[2].due_hint, None, "Friday never said");
+        assert!(due_is_grounded("by Friday", "send it by friday"));
+        assert!(!due_is_grounded("by 15 Dec", "send it soon"));
+        assert!(due_is_grounded("tomorrow", "kal"));
         assert_eq!(n.key_points, vec!["Budget is 5 lakh"]);
     }
 

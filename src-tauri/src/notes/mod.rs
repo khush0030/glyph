@@ -9,6 +9,7 @@
 
 pub mod llm;
 pub mod pipeline;
+pub mod polarity;
 pub mod prompt;
 #[cfg(test)]
 mod eval;
